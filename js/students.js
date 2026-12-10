@@ -2,7 +2,7 @@
 // proste low-poly bryły, długie nogi, twarze anime narysowane na płaskiej teksturze, mundurki Shujin —
 // czarna marynarka, biała koszula, czerwona kokarda/krawat, spódnica albo spodnie w czerwono-czarną kratę.
 import * as THREE from 'three';
-import { part } from './models.js?v=2612102349';
+import { part } from './models.js?v=2612102355';
 
 const cache = new Map();
 const once = (key, make) => cache.get(key) || (cache.set(key, make()), cache.get(key));

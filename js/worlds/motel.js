@@ -14,13 +14,13 @@
 //   tło: bar (zachód), blok (wschód), miasteczko i wzgórza za hotelem (północ)
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { canvasTexture } from '../textures.js?v=2612102349';
-import { makeBuilder, splitAroundHoles } from '../builder.js?v=2612102349';
-import { Smoke } from '../bong.js?v=2612102349';
-import { VAPE_COLORS, makeVape } from '../items.js?v=2612102349';
-import { createAnimeGirl } from './npcs.js?v=2612102349';
-import { buildRoom207 } from './room207.js?v=2612102349';   // strona motelu: zamiast całego miasta sam pokój 207
-import { object } from '../models.js?v=2612102349';
+import { canvasTexture } from '../textures.js?v=2612102355';
+import { makeBuilder, splitAroundHoles } from '../builder.js?v=2612102355';
+import { Smoke } from '../bong.js?v=2612102355';
+import { VAPE_COLORS, makeVape } from '../items.js?v=2612102355';
+import { createAnimeGirl } from './npcs.js?v=2612102355';
+import { buildRoom207 } from './room207.js?v=2612102355';   // strona motelu: zamiast całego miasta sam pokój 207
+import { object } from '../models.js?v=2612102355';
 
 export const ORIGIN = new THREE.Vector3(-600, 0, 0);
 // obrys basenu (lokalnie [x, z]) — nieregularny jak w hotelu z SADX; Godot ma kopię w main.gd (MOTEL_POOL)
@@ -724,7 +724,7 @@ export function buildMotelWorld(scene, world, showMessage) {
   };
   [[-8.5, -3, 0.2], [-8.5, -0.5, 0.2], [9.2, 5.5, -0.3], [9.2, 7.6, -0.3], [-7.4, -7.4, -Math.PI / 2], [-5.9, -7.4, -Math.PI / 2], [6.2, -7.4, -Math.PI / 2], [7.7, -7.4, -Math.PI / 2]].forEach(([x, z, r], i) => {
     const g = piece(x, z, r + Math.PI / 2);
-    seatAt(g, 'lie', 0, 0.45, 0.3, 0.75, 0.1, 0, -1);   // leży na plecach, głowa na oparciu (−z), wstaje na bok
+    seatAt(g, 'lie', 0, 0.45, 0.15, 0.75, 0.1, 0, 1);   // leży na plecach, głowa na oparciu (−z), wstaje na bok
     const lz = object('motel_lezak');   // prośba #74: leżak z Blendera
     if (lz) { g.add(lz); loungerSolids(g); return; }
     g.put(Box(0.66, 0.05, 1.4), white, 0, 0.28, 0.2);

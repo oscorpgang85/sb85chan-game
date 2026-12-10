@@ -4,7 +4,7 @@
 // więc z przodu postać wygląda dokładnie jak na obrazku.
 // Postać patrzy w +Z (lokalnie). Pozycja grupy = stopy.
 import * as THREE from 'three';
-import { imageTexture } from './textures.js?v=2612102349';
+import { imageTexture } from './textures.js?v=2612102355';
 
 const CYAN = 0x00ffff;    // dokładnie jak w Paincie
 const BLACK = 0x000000;
@@ -461,7 +461,7 @@ export function createCharacter(skinName = 'postac') {
       snap = true;
     } else if (st === 'lie') {
       // leży na leżaku: plecy na oparciu, nogi wyprostowane, ręce za głową
-      flip = -1.15; lying = 0.55; lL = lR = 0.12; aL = aR = -2.75; oL = oR = 0.9;
+      flip = -1.3; lying = 0.6; lL = lR = 0.1; aL = aR = 0.15; oL = oR = 0.3;
       headTilt = 0.35; headYaw = Math.sin(t * 0.3) * 0.15; bob = Math.sin(t * 1.2) * 0.008;
       snap = true;
     } else if (st === 'ragdoll') {
