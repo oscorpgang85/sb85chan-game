@@ -56,6 +56,47 @@ export class Net {
     });
   }
 
+  // stały serwer w internecie (server/server.js, WebSocket): jedno lobby dla wszystkich. PeerJS zostaje tylko do czatu
+  // głosowego — id gracza na serwerze = jego id w PeerJS, więc inni mogą do niego „zadzwonić”.
+  joinServer(url) {
+    this.leave(true);
+    this.role = 'client'; this.code = 'SERVER';
+    this.h.onStatus('Łączenie z serwerem...');
+    const timer = this.timer = setTimeout(() => { if (this.timer === timer && !this.myId) this.fail('Nie udało się połączyć z lobby SERVER.'); }, JOIN_TIMEOUT + 4000);
+    const go = (pid) => {
+      if (this.role !== 'client' || this.timer !== timer) return;
+      let ws;
+      try { ws = new WebSocket(url); } catch { this.fail('Nie udało się połączyć z lobby SERVER.'); return; }
+      const conn = this.conn = { get open() { return ws.readyState === 1; }, send: (d) => { if (ws.readyState === 1) ws.send(JSON.stringify(d)); }, close: () => { try { ws.close(); } catch { /* */ } } };
+      ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', pid }));
+      ws.onmessage = (e) => {
+        let d; try { d = JSON.parse(e.data); } catch { return; }
+        if (this.conn !== conn) return;
+        if (d && d.t === 'id') {
+          clearTimeout(this.timer); this.myId = d.id; this.lastHost = performance.now(); this.h.onJoined('SERVER');
+          clearInterval(this.hbTimer);
+          this.hbTimer = setInterval(() => { if (this.conn === conn && performance.now() - this.lastHost > 7000) { clearInterval(this.hbTimer); this.fail('Połączenie z lobby zerwane.'); } }, 1000);
+          return;
+        }
+        this.fromHost(d);
+      };
+      ws.onclose = () => { if (this.conn === conn) this.fail(this.myId ? 'Host zamknął lobby.' : 'Nie udało się połączyć z lobby SERVER.'); };
+    };
+    // id do głosu z PeerJS (jak PeerJS nie działa — gramy bez głosu)
+    let done = false;
+    const once = (pid) => { if (!done) { done = true; go(pid); } };
+    if (window.Peer) {
+      try {
+        const peer = this.peer = new window.Peer();
+        peer.on('open', (id) => once(id));
+        peer.on('call', (c) => this.h.onCall?.(c));
+        peer.on('error', () => once(null));
+        peer.on('disconnected', () => { if (this.peer === peer && !peer.destroyed) peer.reconnect(); });
+      } catch { once(null); }
+      setTimeout(() => once(null), 4000);
+    } else once(null);
+  }
+
   join(rawCode) {
     const code = String(rawCode || '').trim().toUpperCase();
     if (code.length < 4) { this.h.onStatus('Wpisz kod lobby.'); return; }

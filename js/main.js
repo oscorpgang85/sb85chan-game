@@ -1,28 +1,28 @@
 // Magic Beach Motel — samodzielna strona z gry „Dom” (prośba #143): sam motel z basenem, pokój 207 tylko oknem,
 // telewizor z filmem, multiplayer po nicku. Moduły skopiowane z game/js (bez zmian poza models.js i worlds/motel.js).
 import * as THREE from 'three';
-import { World } from './world.js?v=2612110032';
-import { createCharacter } from './character.js?v=2612110032';
-import { Player } from './player.js?v=2612110032';
-import { GameCamera } from './camera.js?v=2612110032';
-import { Input } from './input.js?v=2612110032';
-import { TouchControls } from './touch.js?v=2612110032';
-import { buildMotelWorld } from './worlds/motel.js?v=2612110032';
-import { Music } from './music.js?v=2612110032';
-import { Dust } from './dust.js?v=2612110032';
-import { Net } from './net.js?v=2612110032';
-import { RemotePlayers } from './remote.js?v=2612110032';
-import { Footsteps } from './footsteps.js?v=2612110032';
-import { SplashFX } from './splash.js?v=2612110032';
-import { bbUi } from './bbui.js?v=2612110032';
-import { Smoke } from './bong.js?v=2612110032';
-import { ITEMS } from './items.js?v=2612110032';
-import { setNick } from './remote.js?v=2612110032';
-import { AirHockey } from './airhockey.js?v=2612110032';
-import { Voice } from './voice.js?v=2612110032';
-import { VendingMachine } from './vending.js?v=2612110032';
-import { Inventory } from './inventory.js?v=2612110032';
-import { SnackEater, SNACKS, holdInHand } from './snacks.js?v=2612110032';
+import { World } from './world.js?v=2612110041';
+import { createCharacter } from './character.js?v=2612110041';
+import { Player } from './player.js?v=2612110041';
+import { GameCamera } from './camera.js?v=2612110041';
+import { Input } from './input.js?v=2612110041';
+import { TouchControls } from './touch.js?v=2612110041';
+import { buildMotelWorld } from './worlds/motel.js?v=2612110041';
+import { Music } from './music.js?v=2612110041';
+import { Dust } from './dust.js?v=2612110041';
+import { Net } from './net.js?v=2612110041';
+import { RemotePlayers } from './remote.js?v=2612110041';
+import { Footsteps } from './footsteps.js?v=2612110041';
+import { SplashFX } from './splash.js?v=2612110041';
+import { bbUi } from './bbui.js?v=2612110041';
+import { Smoke } from './bong.js?v=2612110041';
+import { ITEMS } from './items.js?v=2612110041';
+import { setNick } from './remote.js?v=2612110041';
+import { AirHockey } from './airhockey.js?v=2612110041';
+import { Voice } from './voice.js?v=2612110041';
+import { VendingMachine } from './vending.js?v=2612110041';
+import { Inventory } from './inventory.js?v=2612110041';
+import { SnackEater, SNACKS, holdInHand } from './snacks.js?v=2612110041';
 
 // czcionka (Comic Sans / Comic Neue na telefonie) musi być gotowa, zanim gra narysuje napisy na canvasie (nicki, tablice, podpowiedzi)
 try { await Promise.race([Promise.all(['400 20px "Comic Sans MS"', '700 20px "Comic Sans MS"'].map((f) => document.fonts.load(f))), new Promise((r) => setTimeout(r, 2500))]); } catch { /* bez czekania */ }
@@ -345,7 +345,12 @@ function checkHotelWindow() {
 
 // ---------- multiplayer: nick → wszyscy w jednym stałym lobby (PeerJS, dołączający grają skinem kotki) ----------
 // serwery: MOTEL, MOTEL2, MOTEL3... po maks. 16 graczy (net.js MAX_PLAYERS) — przy dużym ruchu gra się nie dławi
-let srv = 1, mode = 'server', serverFails = 0;   // mode: 'server' = stały host (host.html), 'p2p' = host w przeglądarce gracza
+let srv = 1, mode = 'server', serverFails = 0;
+// stały serwer gry w internecie (folder server/, WebSocket). Pusty adres = tylko serwery w przeglądarkach graczy.
+const SERVER_URL = params.get('server') || 'wss://magic-beach-motel.onrender.com';
+// darmowy hosting usypia serwer po bezczynności — zapytanie przy wejściu na stronę go budzi, zanim gracz wpisze nick
+try { if (SERVER_URL) fetch(SERVER_URL.replace(/^ws/, 'http'), { mode: 'no-cors' }).catch(() => {}); } catch { /* */ }
+const joinMain = () => { if (SERVER_URL) net.joinServer(SERVER_URL); else { mode = 'p2p'; net.join(srvCode()); } };   // mode: 'server' = stały host (host.html), 'p2p' = host w przeglądarce gracza
 const srvCode = () => (srv === 1 ? LOBBY : LOBBY + srv);
 const LOBBY = (params.get('lobby') || 'MOTEL').toUpperCase().replace(/[^A-Z2-9]/g, '').slice(0, 12) || 'MOTEL';   // ?lobby=KOD — osobny serwer (testy)
 let myNick = '';
@@ -365,11 +370,17 @@ const net = new Net({
     // najpierw stały serwer (host.html u właściciela); jak go nie ma albo nie odpowiada → zwykłe serwery w przeglądarkach graczy
     if (mode === 'server') {
       serverFails++;
-      if (serverFails >= 2 || reason.startsWith('Nie ma lobby') || reason.startsWith('Nie udało się') || reason === 'FULL') { mode = 'p2p'; srv = 1; serverFails = 0; net.join(srvCode()); }
-      else setTimeout(() => net.join('SERVER'), 800 + Math.random() * 2000);   // serwer na chwilę zniknął → spróbuj znowu
+      // serwer w internecie nie odpowiada → zapasowo serwer host.html (PeerJS), a jak i tego nie ma → serwery w przeglądarkach
+      if (serverFails >= 2 || reason.startsWith('Nie ma lobby') || reason.startsWith('Nie udało się') || reason === 'FULL') { mode = 'pserver'; serverFails = 0; net.join('SERVER'); }
+      else setTimeout(() => joinMain(), 800 + Math.random() * 2000);   // serwer na chwilę zniknął → spróbuj znowu
       return;
     }
-    if (reason.startsWith('Host zamknął') || reason.startsWith('Połączenie')) { mode = 'server'; setTimeout(() => net.join('SERVER'), 500 + Math.random() * 2000); return; }
+    if (mode === 'pserver') {
+      if (reason.startsWith('Nie ma lobby') || reason.startsWith('Nie udało się') || reason === 'FULL' || ++serverFails >= 2) { mode = 'p2p'; srv = 1; serverFails = 0; net.join(srvCode()); }
+      else setTimeout(() => net.join('SERVER'), 800 + Math.random() * 2000);
+      return;
+    }
+    if (reason.startsWith('Host zamknął') || reason.startsWith('Połączenie')) { mode = 'server'; setTimeout(() => joinMain(), 500 + Math.random() * 2000); return; }
     if (reason === 'FULL') { srv = srv >= 40 ? 1 : srv + 1; net.join(srvCode()); return; }   // pełny → następny serwer
     // host tego serwera istnieje, ale nie odpowiada (zawieszona karta / telefon w tle) → następny serwer zamiast czekać w kółko
     if (reason.startsWith('Nie udało się połączyć')) { srv = srv >= 40 ? 1 : srv + 1; setTimeout(() => net.join(srvCode()), 200 + Math.random() * 600); return; }
@@ -388,7 +399,7 @@ document.addEventListener('visibilitychange', () => {
     hiddenTimer = setTimeout(() => { if (net.active) { leftHidden = true; if (ah.me) standUp(); net.leave(true); remotes.clear(); voice?.reset(); } }, 20000);
   } else {
     clearTimeout(hiddenTimer);
-    if (leftHidden && myNick) { leftHidden = false; srv = 1; mode = 'server'; net.join('SERVER'); }
+    if (leftHidden && myNick) { leftHidden = false; srv = 1; mode = 'server'; joinMain(); }
   }
 });
 
@@ -662,7 +673,7 @@ function start() {
   try { localStorage.setItem('mbm-nick', myNick); } catch { /* jw. */ }
   nickBox.remove();
   setNick({ model }, myNick);   // nick nad własną postacią (ten sam napis, co widzą inni)
-  mode = 'server'; net.join('SERVER');
+  mode = 'server'; joinMain();
 }
 for (const ev of ['keydown', 'keyup']) nickIn.addEventListener(ev, (e) => { e.stopPropagation(); if (ev === 'keydown' && e.key === 'Enter') start(); });
 nickIn.focus();
@@ -683,7 +694,7 @@ function frame() {
   remotes.update(dt, t, 'motel');
   updateRemoteVapes(dt);
   // stały serwer wysyła tylko najbliższych graczy: kto zniknął z zasięgu na dłużej niż 4 s, znika też u mnie
-  if (mode === 'server') { const nowMs = performance.now(); for (const id of [...remotes.map.keys()]) if (nowMs - (seenAt.get(id) || 0) > 4000) { remotes.remove(id); voice.onLeave(id); seenAt.delete(id); } }
+  if (mode === 'server' || mode === 'pserver') { const nowMs = performance.now(); for (const id of [...remotes.map.keys()]) if (nowMs - (seenAt.get(id) || 0) > 4000) { remotes.remove(id); voice.onLeave(id); seenAt.delete(id); } }
   voice.update();
   for (const [id, r] of remotes.map) setTalkIcon(r.model.root, voice.speaking.has(id), t);
   setTalkIcon(model.root, voice.meSpeaking, t);
