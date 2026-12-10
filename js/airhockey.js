@@ -139,6 +139,19 @@ export class AirHockey {
     }
     return best?.l || null;
   }
+  // dwie osoby same w osobnych lobby (podeszły naraz / z dwóch stron) → łączą się w jedną grę. Przechodzi zawsze ten,
+  // czyje lobby ma „większe” id — obaj liczą to samo, więc nikt nie skacze w kółko. onMove(side) przestawia postać.
+  autoMerge(now) {
+    const mine = this.myLobby();
+    if (!mine || (mine.seats.a && mine.seats.b) || now - (this.mergeT || 0) < 800) return;
+    const lone = (l) => { const s = l.seats.a || l.seats.b; return (!!l.seats.a) !== (!!l.seats.b) && s.id !== this.myId() && now - s.seen < 4000; };
+    const other = [...this.lobbies.values()].filter((l) => l !== mine && lone(l) && l.id < mine.id).sort((x, y) => (x.id < y.id ? -1 : 1))[0];
+    if (!other) return;
+    this.mergeT = now;
+    this.leave(true);
+    const side = this.join(other);
+    if (side) this.onMove?.(side);
+  }
   // gracze z innych lobby niż widoczne — main.js ich ukrywa (każde lobby to jakby osobny stół)
   hiddenIds() {
     const sh = this.shown(), out = new Set();
@@ -167,12 +180,12 @@ export class AirHockey {
     document.body.classList.add('title-mode');   // input.js: w tym trybie klik nie łapie kursora (łopatka chodzi za myszą)
     return true;
   }
-  leave() {
+  leave(keep) {
     if (!this.me) return;
     const t = this.myLobby(), side = this.me.side;
     if (t) { t.seats[side] = null; this.sendSeat(t, side, 0); if (!t.seats.a && !t.seats.b) this.lobbies.delete(t.id); }
     this.me = null;
-    document.body.classList.remove('title-mode');
+    if (!keep) document.body.classList.remove('title-mode');
   }
   sendSeat(t, side, on) { if (!t) return; this.net.send?.({ t: 'ah', k: 'seat', tb: t.id, s: side, on, n: this.getNick() }); }
 
@@ -228,6 +241,7 @@ export class AirHockey {
       if (this.isAuth(t)) this.simulate(t, dt);
       else this.follow(t, dt);
     }
+    this.autoMerge(now);
     this.draw(this.shown(), dt);
     if (this.me && (this.sendT += dt) > 1 / 30) {
       this.sendT = 0;
