@@ -5,7 +5,8 @@
 // Wersja sieci w nazwie lobby: stara gra (sb85 chan) i stare wersje z cache miały „dom-gra-lobby-” i jako host
 // nie przekazywały komunikatów air hockeya — gracze widzieli się nawzajem, ale stół u każdego był pusty.
 // Przy zmianach, których stara wersja nie zrozumie, podbij numer (v2 → v3).
-const PREFIX = 'magic-beach-motel-v2-';
+const PREFIX = 'magic-beach-motel-v3-';   // v3: serwery po MAX graczy (przy 100+ osobach jeden host w przeglądarce się dławił)
+export const MAX_PLAYERS = 16;   // na jednym serwerze (host + 15); kolejni trafiają na serwer 2, 3, ...
 const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // bez 0/O i 1/I, żeby kod łatwo przepisać
 const JOIN_TIMEOUT = 15000;
 
@@ -37,6 +38,7 @@ export class Net {
     peer.on('call', (c) => this.h.onCall?.(c));   // czat głosowy (voice.js)
     peer.on('connection', (conn) => {
       conn.on('open', () => {
+        if (this.conns.size >= MAX_PLAYERS - 1) { try { conn.send({ t: 'full' }); } catch { /* */ } setTimeout(() => conn.close(), 400); return; }   // serwer pełny → gracz idzie na następny
         this.conns.set(conn.peer, conn);
         this.h.onPeerJoined(conn.peer);
       });
@@ -127,6 +129,7 @@ export class Net {
     else if (d.t === 'vm' && d.id !== this.myId) this.h.onVm?.(d);
     else if (d.t === 'tv' && d.id !== this.myId) this.h.onTv?.(d);
     else if (d.t === 'leave') this.h.onLeave(d.id);
+    else if (d.t === 'full') this.fail('FULL');
   }
 
   dropClient(id) {

@@ -39,7 +39,7 @@ export class Voice {
       this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
     } catch { this.stream = null; return null; }   // brak zgody / brak mikrofonu
     this.myAn = this.analyser(this.stream);
-    for (const id of this.remotes.map.keys()) this.callTo(id);
+    this.chk = 59;   // połączenia z graczami w pobliżu od razu w najbliższej klatce
     return true;
   }
   stop() {
@@ -75,12 +75,12 @@ export class Voice {
     const drop = () => { const e = this.inc.get(id); if (e && e.call === call) { e.audio.remove(); this.inc.delete(id); } };
     call.on('close', drop); call.on('error', drop);
   }
-  onJoin(id) { if (this.stream) this.callTo(id); }   // nowy gracz → zadzwoń do niego z moim głosem
+  onJoin() { if (this.stream) this.chk = 59; }   // nowy gracz → przy najbliższym sprawdzeniu (jeśli blisko) dzwonię
   onLeave(id) {
     const o = this.out.get(id); if (o) { try { o.close(); } catch { /* */ } this.out.delete(id); }
     const e = this.inc.get(id); if (e) { e.audio.remove(); try { e.call.close(); } catch { /* */ } this.inc.delete(id); }
   }
-  reset() { for (const id of [...this.out.keys(), ...this.inc.keys()]) this.onLeave(id); if (this.stream) setTimeout(() => { for (const id of this.remotes.map.keys()) this.callTo(id); }, 1500); }
+  reset() { for (const id of [...this.out.keys(), ...this.inc.keys()]) this.onLeave(id); if (this.stream) this.chk = 0; }
   resume() { for (const e of this.inc.values()) if (e.audio.paused) e.audio.play().catch(() => {}); if (this.ctx?.state === 'suspended') this.ctx.resume(); }
 
   // co klatkę: głośność wg odległości (pełna do 2,5 m, cisza od 14 m)
@@ -100,6 +100,13 @@ export class Voice {
       if (this.talking(e.a, now)) this.speaking.add(id);   // ikonka niezależnie od odległości (widać, kto mówi)
     }
     // jeśli ktoś ma włączony mikrofon, a jeszcze do niego nie dzwoniłem (np. po zmianie hosta) — dzwonię
-    if (this.stream && (this.chk = (this.chk || 0) + 1) % 120 === 0) for (const id of this.remotes.map.keys()) this.callTo(id);
+    // głos tylko do graczy w pobliżu (do 22 m); dalszym połączenie się zamyka — przy wielu graczach mniej obciążenia
+    if (this.stream && (this.chk = (this.chk || 0) + 1) % 60 === 0) {
+      for (const [id, r] of this.remotes.map) {
+        const p = r.model.root.position, d = Math.hypot(p.x - me.x, p.z - me.z);
+        if (d < RANGE + 8) this.callTo(id);
+        else if (d > RANGE + 16 && this.out.has(id)) { try { this.out.get(id).close(); } catch { /* */ } this.out.delete(id); }
+      }
+    }
   }
 }

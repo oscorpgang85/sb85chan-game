@@ -1,28 +1,28 @@
 // Magic Beach Motel — samodzielna strona z gry „Dom” (prośba #143): sam motel z basenem, pokój 207 tylko oknem,
 // telewizor z filmem, multiplayer po nicku. Moduły skopiowane z game/js (bez zmian poza models.js i worlds/motel.js).
 import * as THREE from 'three';
-import { World } from './world.js?v=2612110001';
-import { createCharacter } from './character.js?v=2612110001';
-import { Player } from './player.js?v=2612110001';
-import { GameCamera } from './camera.js?v=2612110001';
-import { Input } from './input.js?v=2612110001';
-import { TouchControls } from './touch.js?v=2612110001';
-import { buildMotelWorld } from './worlds/motel.js?v=2612110001';
-import { Music } from './music.js?v=2612110001';
-import { Dust } from './dust.js?v=2612110001';
-import { Net } from './net.js?v=2612110001';
-import { RemotePlayers } from './remote.js?v=2612110001';
-import { Footsteps } from './footsteps.js?v=2612110001';
-import { SplashFX } from './splash.js?v=2612110001';
-import { bbUi } from './bbui.js?v=2612110001';
-import { Smoke } from './bong.js?v=2612110001';
-import { ITEMS } from './items.js?v=2612110001';
-import { setNick } from './remote.js?v=2612110001';
-import { AirHockey } from './airhockey.js?v=2612110001';
-import { Voice } from './voice.js?v=2612110001';
-import { VendingMachine } from './vending.js?v=2612110001';
-import { Inventory } from './inventory.js?v=2612110001';
-import { SnackEater, SNACKS, holdInHand } from './snacks.js?v=2612110001';
+import { World } from './world.js?v=2612110013';
+import { createCharacter } from './character.js?v=2612110013';
+import { Player } from './player.js?v=2612110013';
+import { GameCamera } from './camera.js?v=2612110013';
+import { Input } from './input.js?v=2612110013';
+import { TouchControls } from './touch.js?v=2612110013';
+import { buildMotelWorld } from './worlds/motel.js?v=2612110013';
+import { Music } from './music.js?v=2612110013';
+import { Dust } from './dust.js?v=2612110013';
+import { Net } from './net.js?v=2612110013';
+import { RemotePlayers } from './remote.js?v=2612110013';
+import { Footsteps } from './footsteps.js?v=2612110013';
+import { SplashFX } from './splash.js?v=2612110013';
+import { bbUi } from './bbui.js?v=2612110013';
+import { Smoke } from './bong.js?v=2612110013';
+import { ITEMS } from './items.js?v=2612110013';
+import { setNick } from './remote.js?v=2612110013';
+import { AirHockey } from './airhockey.js?v=2612110013';
+import { Voice } from './voice.js?v=2612110013';
+import { VendingMachine } from './vending.js?v=2612110013';
+import { Inventory } from './inventory.js?v=2612110013';
+import { SnackEater, SNACKS, holdInHand } from './snacks.js?v=2612110013';
 
 // czcionka (Comic Sans / Comic Neue na telefonie) musi być gotowa, zanim gra narysuje napisy na canvasie (nicki, tablice, podpowiedzi)
 try { await Promise.race([Promise.all(['400 20px "Comic Sans MS"', '700 20px "Comic Sans MS"'].map((f) => document.fonts.load(f))), new Promise((r) => setTimeout(r, 2500))]); } catch { /* bez czekania */ }
@@ -344,13 +344,16 @@ function checkHotelWindow() {
 }
 
 // ---------- multiplayer: nick → wszyscy w jednym stałym lobby (PeerJS, dołączający grają skinem kotki) ----------
+// serwery: MOTEL, MOTEL2, MOTEL3... po maks. 16 graczy (net.js MAX_PLAYERS) — przy dużym ruchu gra się nie dławi
+let srv = 1;
+const srvCode = () => (srv === 1 ? LOBBY : LOBBY + srv);
 const LOBBY = (params.get('lobby') || 'MOTEL').toUpperCase().replace(/[^A-Z2-9]/g, '').slice(0, 12) || 'MOTEL';   // ?lobby=KOD — osobny serwer (testy)
 let myNick = '';
 const remotes = new RemotePlayers(scene);
 const countPlayers = () => {};   // (bez licznika w rogu — prośba użytkownika)
 const net = new Net({
-  onHosted: () => { showMessage(`Jesteś na serwerze jako ${myNick}.`); countPlayers(); },
-  onJoined: () => { showMessage(`Jesteś na serwerze jako ${myNick}.`); countPlayers(); },
+  onHosted: () => { showMessage(`Serwer ${srv} — grasz jako ${myNick}.`); countPlayers(); },
+  onJoined: () => { showMessage(`Serwer ${srv} — grasz jako ${myNick}.`); countPlayers(); },
   onPeerJoined: () => showMessage('Ktoś wszedł na serwer!'),
   onState: (d) => { const fresh = !remotes.map.has(d.id); remotes.onState(d); if (fresh) { countPlayers(); voice?.onJoin(d.id); } },
   onLeave: (id) => { remotes.remove(id); countPlayers(); voice?.onLeave(id); },
@@ -358,8 +361,9 @@ const net = new Net({
   // nie ma lobby → zostajesz hostem; host wyszedł → łączysz się od nowa (losowe opóźnienie, żeby nie wszyscy naraz)
   onClosed: (reason) => {
     remotes.clear(); countPlayers(); voice?.reset();
-    if (reason.startsWith('Nie ma lobby')) net.host(LOBBY);
-    else setTimeout(() => net.join(LOBBY), 500 + Math.random() * 2000);
+    if (reason === 'FULL') { srv = srv >= 40 ? 1 : srv + 1; net.join(srvCode()); return; }   // pełny → następny serwer
+    if (reason.startsWith('Nie ma lobby')) net.host(srvCode());
+    else setTimeout(() => net.join(srvCode()), 500 + Math.random() * 2000);
   },
   onStatus: () => {},
 });
@@ -616,8 +620,10 @@ if (touch.enabled) {
 let netT = 0;
 const r2 = (v) => Math.round(v * 100) / 100;
 function netTick(dt) {
-  if (!net.connected || (netT += dt) < 1 / 15) return;
-  netT = 0;
+  // ruch: 12 razy/s; stoi w miejscu: 3 razy/s (mniej ruchu w sieci przy wielu graczach)
+  const moving = Math.abs(player.speed) > 0.05 || !player.onGround || player.state !== netTick.st || !!held;
+  if (!net.connected || (netT += dt) < (moving ? 1 / 12 : 1 / 3)) return;
+  netT = 0; netTick.st = player.state;
   net.sendState({
     t: 's', skin: 'postac', w: 'motel', n: myNick,   // wszyscy ta sama (niebieska) postać
     x: r2(player.pos.x), y: r2(player.pos.y), z: r2(player.pos.z), f: r2(player.facing),
@@ -634,7 +640,7 @@ function start() {
   try { localStorage.setItem('mbm-nick', myNick); } catch { /* jw. */ }
   nickBox.remove();
   setNick({ model }, myNick);   // nick nad własną postacią (ten sam napis, co widzą inni)
-  net.join(LOBBY);
+  net.join(srvCode());
 }
 for (const ev of ['keydown', 'keyup']) nickIn.addEventListener(ev, (e) => { e.stopPropagation(); if (ev === 'keydown' && e.key === 'Enter') start(); });
 nickIn.focus();

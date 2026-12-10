@@ -1,7 +1,7 @@
 // Pokój 207 wycięty z city.js (sekcja `pokoj`) dla samodzielnej strony Magic Beach Motel — bez miasta,
 // bez kryjówki gangsterów (grupa napadRzeczy pominięta). Ten sam układ i współrzędne co w grze „Dom”.
 import * as THREE from 'three';
-import { canvasTexture } from '../textures.js?v=2612110001';
+import { canvasTexture } from '../textures.js?v=2612110013';
 
 const CITY_Z = 400, SW = 0.15;
 function rng(seed) {
