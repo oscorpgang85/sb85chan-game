@@ -14,13 +14,13 @@
 //   tło: bar (zachód), blok (wschód), miasteczko i wzgórza za hotelem (północ)
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { canvasTexture } from '../textures.js?v=2612102332';
-import { makeBuilder, splitAroundHoles } from '../builder.js?v=2612102332';
-import { Smoke } from '../bong.js?v=2612102332';
-import { VAPE_COLORS, makeVape } from '../items.js?v=2612102332';
-import { createAnimeGirl } from './npcs.js?v=2612102332';
-import { buildRoom207 } from './room207.js?v=2612102332';   // strona motelu: zamiast całego miasta sam pokój 207
-import { object } from '../models.js?v=2612102332';
+import { canvasTexture } from '../textures.js?v=2612102342';
+import { makeBuilder, splitAroundHoles } from '../builder.js?v=2612102342';
+import { Smoke } from '../bong.js?v=2612102342';
+import { VAPE_COLORS, makeVape } from '../items.js?v=2612102342';
+import { createAnimeGirl } from './npcs.js?v=2612102342';
+import { buildRoom207 } from './room207.js?v=2612102342';   // strona motelu: zamiast całego miasta sam pokój 207
+import { object } from '../models.js?v=2612102342';
 
 export const ORIGIN = new THREE.Vector3(-600, 0, 0);
 // obrys basenu (lokalnie [x, z]) — nieregularny jak w hotelu z SADX; Godot ma kopię w main.gd (MOTEL_POOL)
@@ -702,6 +702,15 @@ export function buildMotelWorld(scene, world, showMessage) {
   ]) palm(x, z, h, [lx, lz]);
 
   // ---------------- leżaki, parasole, stolik z e-papierosami, girlandy ----------------
+  // miejsca, na których postać może usiąść / się położyć (main.js robi z nich interakcje): pos, facing, exit, kind
+  const seats = [];
+  const seatAt = (g, kind, lx, ly, lz, ex, ez, faceX, faceZ) => {
+    g.updateMatrixWorld(true);
+    const pos = new THREE.Vector3(lx, ly, lz).applyMatrix4(g.matrixWorld);
+    const exit = new THREE.Vector3(ex, 0, ez).applyMatrix4(g.matrixWorld);
+    const dir = new THREE.Vector3(faceX, 0, faceZ).transformDirection(g.matrixWorld);
+    seats.push({ kind, pos, exit, facing: Math.atan2(dir.x, dir.z) });
+  };
   const towelM = [C(0x5ac8f0), C(0xffe06a), C(0xff8ac8), C(0x8ae8a8)];
   const loungerM = C(0x3ab8b0);   // turkusowe leżaki jak przy hotelu z SADX
   // kolizja leżaka dopasowana do kształtu (dawniej kwadrat 1,2 m — końce i oparcie dało się przenikać): siedzisko na całej
@@ -715,6 +724,7 @@ export function buildMotelWorld(scene, world, showMessage) {
   };
   [[-8.5, -3, 0.2], [-8.5, -0.5, 0.2], [9.2, 5.5, -0.3], [9.2, 7.6, -0.3], [-7.4, -7.4, -Math.PI / 2], [-5.9, -7.4, -Math.PI / 2], [6.2, -7.4, -Math.PI / 2], [7.7, -7.4, -Math.PI / 2]].forEach(([x, z, r], i) => {
     const g = piece(x, z, r + Math.PI / 2);
+    seatAt(g, 'lie', 0, 0.45, 0.3, 0.75, 0.1, 0, -1);   // leży na plecach, głowa na oparciu (−z), wstaje na bok
     const lz = object('motel_lezak');   // prośba #74: leżak z Blendera
     if (lz) { g.add(lz); loungerSolids(g); return; }
     g.put(Box(0.66, 0.05, 1.4), white, 0, 0.28, 0.2);
@@ -729,6 +739,7 @@ export function buildMotelWorld(scene, world, showMessage) {
   const umbrellaM = C(0xffffff, { map: stripeTex('#d8283a', '#f4f4f4'), side: THREE.DoubleSide });
   for (const [x, z] of [[-10.5, -6.8], [10.6, -7.9], [10.4, -2.5], [-5.8, 8.2], [10.6, 1.8]]) {
     const g = piece(x, z, 0.4);
+    for (const s of [-1, 1]) seatAt(g, 'sit', s * 0.85, 0, 0, s * 1.45, 0, -s, 0);   // krzesełka po obu stronach stolika, przodem do stolika
     const um = object('motel_parasol');   // prośba #74: parasol ze stolikiem i krzesłami z Blendera
     if (um) g.add(um);
     else {
@@ -873,6 +884,7 @@ export function buildMotelWorld(scene, world, showMessage) {
     spawnFacing: Math.PI,
     env: { background: 0x101a40, fog: 0x3a2a60, fogNear: 40, fogFar: 180, sky: 0x8a90ff, ground: 0x402040, hemi: 1.1 },
     drainIt,
+    seats,
     doorIt,                     // drzwi recepcji → lobby
     doorSpot: O(0, 0, -7.6),    // tu wychodzisz z lobby na basen
     win, breakWindow,           // okno pokoju 207 (prośba #70): granice wskoku i rozbicie szyby

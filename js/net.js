@@ -34,6 +34,7 @@ export class Net {
     this.h.onStatus('Tworzenie lobby...');
     const peer = this.peer = new window.Peer(PREFIX + code);
     peer.on('open', () => this.h.onHosted(code));
+    peer.on('call', (c) => this.h.onCall?.(c));   // czat głosowy (voice.js)
     peer.on('connection', (conn) => {
       conn.on('open', () => {
         this.conns.set(conn.peer, conn);
@@ -60,6 +61,7 @@ export class Net {
     this.h.onStatus('Łączenie z lobby ' + code + '...');
     const peer = this.peer = new window.Peer();
     this.timer = setTimeout(() => { if (this.peer === peer && !this.conn?.open) this.fail('Nie udało się połączyć z lobby ' + code + '.'); }, JOIN_TIMEOUT);
+    peer.on('call', (c) => this.h.onCall?.(c));   // czat głosowy (voice.js)
     peer.on('open', (id) => {
       this.myId = id;
       const conn = this.conn = peer.connect(PREFIX + code, { reliable: true, serialization: 'json' });
@@ -89,6 +91,9 @@ export class Net {
       this.conn.send(s);
     }
   }
+
+  // id gracza w grze → id w PeerJS (host w grze to „host”)
+  peerIdOf(id) { return id === 'host' ? PREFIX + this.code : id; }
 
   fromClient(conn, d) {
     if (!d || typeof d !== 'object' || typeof d.t !== 'string' || d.t === 'leave') return;   // host przekazuje dalej każdy typ (nowe funkcje nie wymagają nowego hosta)

@@ -4,7 +4,7 @@
 // więc z przodu postać wygląda dokładnie jak na obrazku.
 // Postać patrzy w +Z (lokalnie). Pozycja grupy = stopy.
 import * as THREE from 'three';
-import { imageTexture } from './textures.js?v=2612102332';
+import { imageTexture } from './textures.js?v=2612102342';
 
 const CYAN = 0x00ffff;    // dokładnie jak w Paincie
 const BLACK = 0x000000;
@@ -453,6 +453,17 @@ export function createCharacter(skinName = 'postac') {
       aL = -Math.sin(walkPhase) * 0.45; aR = -aL;
       oL = oR = 0.15;
       bob = Math.abs(Math.cos(walkPhase)) * 0.025;
+    } else if (st === 'sit') {
+      // siedzi na krześle: nogi zgięte do przodu, ręce na kolanach, lekko odchylona
+      lift = 0.12; lL = lR = -1.45; aL = aR = -0.55; oL = oR = 0.25; lean = -0.08;
+      headTilt = Math.sin(t * 0.7) * 0.05; headYaw = Math.sin(t * 0.4) * 0.25;
+      bob = Math.sin(t * 1.6) * 0.006;
+      snap = true;
+    } else if (st === 'lie') {
+      // leży na leżaku: plecy na oparciu, nogi wyprostowane, ręce za głową
+      flip = -1.15; lying = 0.55; lL = lR = 0.12; aL = aR = -2.75; oL = oR = 0.9;
+      headTilt = 0.35; headYaw = Math.sin(t * 0.3) * 0.15; bob = Math.sin(t * 1.2) * 0.008;
+      snap = true;
     } else if (st === 'ragdoll') {
       // odrzut od wybuchu: koziołki w tył z wymachującymi kończynami, potem leży na plecach i wstaje
       const RT = p.ragdollT;

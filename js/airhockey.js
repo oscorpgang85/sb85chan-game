@@ -95,7 +95,7 @@ export class AirHockey {
     };
     const t = { root, x, z, puck, scoreTex: st, scoreCanvas: sc, scoreKey: '', mallets: { a: mallet(COL.a), b: mallet(COL.b) } };
     this.world.addBox(x - W / 2 - 0.12, 0, z - L / 2 - 0.1, x + W / 2 + 0.12, TOP + 0.08, z + L / 2 + 0.1);
-    this.world.addBox(x - W / 2 - 0.9, 0, z - L / 2 - 1.0, x + W / 2 + 0.9, 2.4, z + L / 2 + 1.0);   // bariera: nikt nie wejdzie na stół ani pod kamerę grających (do miejsc gracz jest teleportowany)
+    this.world.addBox(x - W / 2 - 0.9, 0, z - L / 2 - 1.0, x + W / 2 + 0.9, 40, z + L / 2 + 1.0);   // wysoka (40 m): nie da się na nią wskoczyć z parasola-trampoliny i wylądować nad stołem   // bariera: nikt nie wejdzie na stół ani pod kamerę grających (do miejsc gracz jest teleportowany)
     this.tb = t;
     this.drawScore(null);
     return t;

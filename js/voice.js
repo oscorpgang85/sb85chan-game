@@ -1,0 +1,83 @@
+// Czat głosowy „proximity”: przycisk Mikrofon (albo klawisz V) włącza mikrofon, a twój głos słychać tym głośniej, im bliżej
+// ciebie stoi inny gracz (dalej niż ~14 m nic). Połączenia głosowe idą bezpośrednio między graczami (PeerJS / WebRTC),
+// sygnalizacja przez ten sam serwer PeerJS co gra. Słuchać może każdy — mikrofon trzeba włączyć tylko, żeby mówić.
+const RANGE = 14, FULL = 2.5;
+
+export class Voice {
+  // net: Net (peer, peerIdOf), remotes: RemotePlayers (map id → { model.root.position }), getPos(): moja pozycja
+  constructor(net, remotes, getPos) {
+    this.net = net; this.remotes = remotes; this.getPos = getPos;
+    this.stream = null;          // mój mikrofon
+    this.out = new Map();        // id gracza → MediaConnection (moje połączenie z moim głosem)
+    this.inc = new Map();        // id gracza → { audio, call }
+    this.speaking = new Set();
+  }
+  get on() { return !!this.stream; }
+
+  async toggle() {
+    if (this.stream) { this.stop(); return false; }
+    try {
+      this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+    } catch { this.stream = null; return null; }   // brak zgody / brak mikrofonu
+    for (const id of this.remotes.map.keys()) this.callTo(id);
+    return true;
+  }
+  stop() {
+    for (const c of this.out.values()) try { c.close(); } catch { /* już zamknięte */ }
+    this.out.clear();
+    this.stream?.getTracks().forEach((t) => t.stop());
+    this.stream = null;
+  }
+  callTo(id) {
+    const peer = this.net.peer;
+    if (!this.stream || !peer || peer.destroyed || this.out.has(id)) return;
+    const pid = this.net.peerIdOf(id);
+    if (!pid || pid === peer.id) return;
+    try {
+      const c = peer.call(pid, this.stream, { metadata: { v: 1, from: this.net.myId } });
+      if (!c) return;
+      this.out.set(id, c);
+      const drop = () => { if (this.out.get(id) === c) this.out.delete(id); };
+      c.on('close', drop); c.on('error', drop);
+    } catch { /* gracz już wyszedł */ }
+  }
+  // ktoś do mnie dzwoni ze swoim głosem: odbieram bez własnego dźwięku i odtwarzam (głośność zależy od odległości)
+  onCall(call) {
+    const id = call.metadata?.from || call.peer;
+    call.answer();
+    call.on('stream', (st) => {
+      this.inc.get(id)?.audio.remove();
+      const audio = Object.assign(document.createElement('audio'), { autoplay: true, playsInline: true });
+      audio.srcObject = st; audio.volume = 0; document.body.append(audio);
+      audio.play().catch(() => { /* odtworzy się po pierwszym dotknięciu ekranu */ });
+      this.inc.set(id, { audio, call, st });
+    });
+    const drop = () => { const e = this.inc.get(id); if (e && e.call === call) { e.audio.remove(); this.inc.delete(id); } };
+    call.on('close', drop); call.on('error', drop);
+  }
+  onJoin(id) { if (this.stream) this.callTo(id); }   // nowy gracz → zadzwoń do niego z moim głosem
+  onLeave(id) {
+    const o = this.out.get(id); if (o) { try { o.close(); } catch { /* */ } this.out.delete(id); }
+    const e = this.inc.get(id); if (e) { e.audio.remove(); try { e.call.close(); } catch { /* */ } this.inc.delete(id); }
+  }
+  reset() { for (const id of [...this.out.keys(), ...this.inc.keys()]) this.onLeave(id); if (this.stream) setTimeout(() => { for (const id of this.remotes.map.keys()) this.callTo(id); }, 1500); }
+  resume() { for (const e of this.inc.values()) if (e.audio.paused) e.audio.play().catch(() => {}); }
+
+  // co klatkę: głośność wg odległości (pełna do 2,5 m, cisza od 14 m)
+  update() {
+    const me = this.getPos();
+    this.speaking.clear();
+    for (const [id, e] of this.inc) {
+      const r = this.remotes.map.get(id);
+      let v = 0;
+      if (r && r.model.root.visible) {
+        const p = r.model.root.position, d = Math.hypot(p.x - me.x, p.y - me.y, p.z - me.z);
+        v = Math.pow(Math.max(0, Math.min(1, 1 - (d - FULL) / (RANGE - FULL))), 1.6);
+      }
+      e.audio.volume = v;
+      if (v > 0.02) this.speaking.add(id);
+    }
+    // jeśli ktoś ma włączony mikrofon, a jeszcze do niego nie dzwoniłem (np. po zmianie hosta) — dzwonię
+    if (this.stream && (this.chk = (this.chk || 0) + 1) % 120 === 0) for (const id of this.remotes.map.keys()) this.callTo(id);
+  }
+}

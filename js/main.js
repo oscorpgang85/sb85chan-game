@@ -1,27 +1,28 @@
 // Magic Beach Motel — samodzielna strona z gry „Dom” (prośba #143): sam motel z basenem, pokój 207 tylko oknem,
 // telewizor z filmem, multiplayer po nicku. Moduły skopiowane z game/js (bez zmian poza models.js i worlds/motel.js).
 import * as THREE from 'three';
-import { World } from './world.js?v=2612102332';
-import { createCharacter } from './character.js?v=2612102332';
-import { Player } from './player.js?v=2612102332';
-import { GameCamera } from './camera.js?v=2612102332';
-import { Input } from './input.js?v=2612102332';
-import { TouchControls } from './touch.js?v=2612102332';
-import { buildMotelWorld } from './worlds/motel.js?v=2612102332';
-import { Music } from './music.js?v=2612102332';
-import { Dust } from './dust.js?v=2612102332';
-import { Net } from './net.js?v=2612102332';
-import { RemotePlayers } from './remote.js?v=2612102332';
-import { Footsteps } from './footsteps.js?v=2612102332';
-import { SplashFX } from './splash.js?v=2612102332';
-import { bbUi } from './bbui.js?v=2612102332';
-import { Smoke } from './bong.js?v=2612102332';
-import { ITEMS } from './items.js?v=2612102332';
-import { setNick } from './remote.js?v=2612102332';
-import { AirHockey } from './airhockey.js?v=2612102332';
-import { VendingMachine } from './vending.js?v=2612102332';
-import { Inventory } from './inventory.js?v=2612102332';
-import { SnackEater, SNACKS, holdInHand } from './snacks.js?v=2612102332';
+import { World } from './world.js?v=2612102342';
+import { createCharacter } from './character.js?v=2612102342';
+import { Player } from './player.js?v=2612102342';
+import { GameCamera } from './camera.js?v=2612102342';
+import { Input } from './input.js?v=2612102342';
+import { TouchControls } from './touch.js?v=2612102342';
+import { buildMotelWorld } from './worlds/motel.js?v=2612102342';
+import { Music } from './music.js?v=2612102342';
+import { Dust } from './dust.js?v=2612102342';
+import { Net } from './net.js?v=2612102342';
+import { RemotePlayers } from './remote.js?v=2612102342';
+import { Footsteps } from './footsteps.js?v=2612102342';
+import { SplashFX } from './splash.js?v=2612102342';
+import { bbUi } from './bbui.js?v=2612102342';
+import { Smoke } from './bong.js?v=2612102342';
+import { ITEMS } from './items.js?v=2612102342';
+import { setNick } from './remote.js?v=2612102342';
+import { AirHockey } from './airhockey.js?v=2612102342';
+import { Voice } from './voice.js?v=2612102342';
+import { VendingMachine } from './vending.js?v=2612102342';
+import { Inventory } from './inventory.js?v=2612102342';
+import { SnackEater, SNACKS, holdInHand } from './snacks.js?v=2612102342';
 
 // czcionka (Comic Sans / Comic Neue na telefonie) musi być gotowa, zanim gra narysuje napisy na canvasie (nicki, tablice, podpowiedzi)
 try { await Promise.race([Promise.all(['400 20px "Comic Sans MS"', '700 20px "Comic Sans MS"'].map((f) => document.fonts.load(f))), new Promise((r) => setTimeout(r, 2500))]); } catch { /* bez czekania */ }
@@ -180,6 +181,31 @@ function useVape() {
   showMessage(held.def.msgs[Math.floor(Math.random() * held.def.msgs.length)]);
 }
 const mouthPos = new THREE.Vector3();
+// inni gracze: e-papieros w ręce przy ustach, miganie diody przy zaciąganiu i chmura przy wydechu (dane z pakietu: vp, vi, vw)
+const rMouth = new THREE.Vector3();
+function updateRemoteVapes(dt) {
+  for (const r of remotes.map.values()) {
+    const vp = r.vape?.vp, root = r.model.root;
+    if (vp && root.visible) {
+      if (!r.vapeMesh || r.vapeMesh.userData.id !== r.vape.vi) {
+        if (r.vapeMesh) r.model.body.remove(r.vapeMesh);
+        const def = ITEMS[r.vape.vi] && ITEMS[r.vape.vi].make ? ITEMS[r.vape.vi] : ITEMS[Object.keys(ITEMS).find((k) => k.startsWith('vape_'))];
+        r.vapeMesh = def.make(); r.vapeMesh.userData.id = r.vape.vi; r.vapeMesh.userData.def = def;
+        r.vapeMesh.rotation.x = -0.9; r.model.body.add(r.vapeMesh); r.vapeT = 0;
+      }
+      const m = r.vapeMesh, inhale = vp === 'i';
+      r.vapeT += dt;
+      m.position.set(0.05, inhale ? 0.62 : 0.5, inhale ? 0.48 : 0.56);
+      m.userData.glow?.color.setHex(inhale && Math.sin(r.vapeT * 30) > -0.4 ? 0xffffff : (m.userData.def.glow ?? 0x80f0ff));
+      const p = r.vape.vw || 0;
+      if (!inhale && Math.random() < dt * (30 + 40 * p)) {
+        r.model.mouthWorld(rMouth);
+        const f = r.facing, sp = 0.9 + p * 0.8;
+        vapeCloud.puff(rMouth, new THREE.Vector3(Math.sin(f) * (sp + Math.random() * 0.5) + (Math.random() - 0.5) * 0.3, 0.2 + Math.random() * 0.2, Math.cos(f) * (sp + Math.random() * 0.5) + (Math.random() - 0.5) * 0.3), 0.16 * (1 + p), 4 + 3 * p, 2.4 + 1.5 * p, 0xf4f8ff);
+      }
+    } else if (r.vapeMesh) { r.model.body.remove(r.vapeMesh); r.vapeMesh = null; }
+  }
+}
 function updateVape(dt) {
   vapeCloud.update(dt);
   vapeCloud.blow(player.pos, Math.sin(player.facing) * player.speed, Math.cos(player.facing) * player.speed, dt);   // przejście przez chmurę ją rozdmuchuje
@@ -288,6 +314,7 @@ function nearestInteract() {
 }
 let currentIt = null;
 function interact() {
+  if (seated) { getUp(); return; }
   if (ah?.me) { standUp(); return; }
   if (vm?.active) { vm.close(); model.root.visible = true; return; }
   if (currentIt) currentIt.action ? currentIt.action() : showMessage(currentIt.text);
@@ -318,17 +345,34 @@ const net = new Net({
   onHosted: () => { showMessage(`Jesteś na serwerze jako ${myNick}.`); countPlayers(); },
   onJoined: () => { showMessage(`Jesteś na serwerze jako ${myNick}.`); countPlayers(); },
   onPeerJoined: () => showMessage('Ktoś wszedł na serwer!'),
-  onState: (d) => { const fresh = !remotes.map.has(d.id); remotes.onState(d); if (fresh) countPlayers(); },
-  onLeave: (id) => { remotes.remove(id); countPlayers(); },
+  onState: (d) => { const fresh = !remotes.map.has(d.id); remotes.onState(d); if (fresh) { countPlayers(); voice?.onJoin(d.id); } },
+  onLeave: (id) => { remotes.remove(id); countPlayers(); voice?.onLeave(id); },
+  onCall: (c) => voice?.onCall(c),
   // nie ma lobby → zostajesz hostem; host wyszedł → łączysz się od nowa (losowe opóźnienie, żeby nie wszyscy naraz)
   onClosed: (reason) => {
-    remotes.clear(); countPlayers();
+    remotes.clear(); countPlayers(); voice?.reset();
     if (reason.startsWith('Nie ma lobby')) net.host(LOBBY);
     else setTimeout(() => net.join(LOBBY), 500 + Math.random() * 2000);
   },
   onStatus: () => {},
 });
 addEventListener('beforeunload', () => net.leave(true));
+
+// ---------- czat głosowy (proximity): przycisk „Mikrofon” / klawisz V ----------
+var voice = new Voice(net, remotes, () => player.pos);
+window.__voice = voice;
+const micBtn = document.createElement('button'); micBtn.id = 'mic-btn'; micBtn.textContent = 'Mikrofon: wył.'; document.body.append(micBtn);
+async function toggleMic() {
+  const r = await voice.toggle();
+  if (r === null) showMessage('Brak dostępu do mikrofonu — zezwól w przeglądarce.');
+  else if (r) showMessage('Mikrofon włączony — słyszą cię gracze w pobliżu.');
+  micBtn.textContent = voice.on ? 'Mikrofon: wł.' : 'Mikrofon: wył.';
+  micBtn.classList.toggle('on', voice.on);
+}
+micBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleMic(); });
+micBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+addEventListener('keydown', (e) => { if (e.code === 'KeyV' && !e.repeat && document.activeElement?.tagName !== 'INPUT' && !nickBox?.isConnected) toggleMic(); });
+addEventListener('pointerdown', () => voice.resume());   // telefony puszczają dźwięk dopiero po dotknięciu
 
 // ---------- air hockey: stół w lewym dolnym rogu podwórka (południowy zachód, przy murku) ----------
 var ah = new AirHockey(scene, world, net, () => myNick, params.has('mute'));
@@ -377,6 +421,25 @@ net.h.onAh = (d) => ah.onMsg(d);
   net.h.onLeave = (id) => { onLeave(id); ah.onLeave(id); };
   net.h.onClosed = (r) => { onClosed(r); ah.reset(); }; }
 addEventListener('keydown', (e) => { if (e.code === 'Escape' && ah.me) standUp(); });
+
+// ---------- krzesła i leżaki: E = usiądź / połóż się, ruch albo E = wstań ----------
+let seated = null;
+for (const seat of motel.seats) {
+  const it = world.addInteract(seat.pos.x, 0.5, seat.pos.z, seat.kind === 'lie' ? 1.0 : 0.75, seat.kind === 'lie' ? '[E] Połóż się' : '[E] Usiądź');
+  it.prompt = seat.kind === 'lie' ? '[E] Połóż się' : '[E] Usiądź';
+  it.hintY = seat.kind === 'lie' ? 1.3 : 1.4;
+  it.action = () => {
+    seated = seat;
+    teleport(seat.pos, seat.facing);
+    player.freeze(1e9, seat.kind);
+  };
+}
+function getUp() {
+  if (!seated) return;
+  const s = seated; seated = null;
+  player.busy = 0; player.setState('idle');
+  teleport(s.exit, s.facing);
+}
 
 // ---------- automat z przekąskami przy recepcji (vending.js) ----------
 var vm = new VendingMachine(scene, world, motel.spawn.x + 3.85, -10.55, net, params.has('mute'));
@@ -535,6 +598,7 @@ function netTick(dt) {
     x: r2(player.pos.x), y: r2(player.pos.y), z: r2(player.pos.z), f: r2(player.facing),
     st: player.state, sp: r2(player.speed), vy: r2(player.vy), g: player.onGround, b: r2(player.busy), rt: r2(player.ragdollT || 0),
     ea: player.eating || 0, ca: player.carry ? 1 : 0,   // poza jedzenia / niesienia przekąski (inni widzą ruch rąk)
+    vp: held ? (held.exhale < 0 ? 'i' : 'e') : 0, vi: held ? held.def.id || inv.current?.id || '' : '', vw: held ? r2(held.power || 0) : 0,   // vapowanie: inni widzą e-papierosa, zaciąganie i chmurę
   });
 }
 const nickBox = document.getElementById('nick-box');
@@ -564,6 +628,9 @@ function frame() {
   model.animate(player, dt, t);
   footsteps.update(dt, player, motel.inWater(player.pos) ? 'water' : 'stone', true);
   remotes.update(dt, t, 'motel');
+  updateRemoteVapes(dt);
+  voice.update();
+  micBtn.style.display = nickBox.isConnected ? 'none' : '';
   for (const id of ah.hiddenIds()) { const r = remotes.map.get(id); if (r) r.model.root.visible = false; }   // gracze z innych lobby air hockeya
   netTick(dt);
   dust.update(dt);
@@ -607,12 +674,14 @@ function frame() {
 
   currentIt = !ah.me && !vm.active && player.onGround && player.busy <= 0 ? nearestInteract() : null;
   // podpowiedź „E” wisi nad obiektem (klawisz + krótki opis); napis w rogu zostaje tylko przy stole / automacie (nie ma nad czym)
-  const promptText = ah.me ? '[E] Odejdź od stołu' : vm.active ? '[E] Odejdź od automatu' : '';
-  promptEl.style.display = ah.me || vm.active ? 'block' : 'none';
+  const promptText = ah.me ? '[E] Odejdź od stołu' : vm.active ? '[E] Odejdź od automatu' : seated ? '[E] Wstań' : '';
+  promptEl.style.display = ah.me || vm.active || seated ? 'block' : 'none';
   promptEl.textContent = touch.enabled ? promptText.replace('[E] ', '') : promptText;
   updateHint(currentIt, t);
-  touch.setInteract(!!currentIt || !!ah.me || vm.active);
-  if ((currentIt || ah.me || vm.active) && input.hit('KeyE')) interact();   // (Enter otwiera czat)
+  touch.setInteract(!!currentIt || !!ah.me || vm.active || !!seated);
+  if ((currentIt || ah.me || vm.active || seated) && input.hit('KeyE')) interact();
+  // siedzi/leży: ruch albo skok = wstań
+  else if (seated && (input.key('KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space') || (input.touchMove && Math.hypot(input.touchMove.x, input.touchMove.y) > 0.4) || input.touchJump)) getUp();   // (Enter otwiera czat)
   if (player.pos.y < -25) teleport(motel.spawn, motel.spawnFacing);   // wypadnięcie poza świat
   renderer.render(scene, camera);
   input.endFrame();
