@@ -120,8 +120,15 @@ export class AirHockey {
   myLobby() { return this.me ? this.lobbies.get(this.me.tb) : null; }
   // lobby, w których ktoś czeka na przeciwnika (można dołączyć)
   joinable() { return [...this.lobbies.values()].filter((l) => (!!l.seats.a) !== (!!l.seats.b) && l.id !== this.me?.tb); }
-  createOwn() { if (this.me) return null; const l = this.lobby(`${this.myId()}#${++this.seq}`, true); return this.sit(l, 'a') ? 'a' : null; }
+  // własne lobby — gracz staje po tej stronie, z której podszedł
+  createOwn(side = 'a') { if (this.me) return null; const l = this.lobby(`${this.myId()}#${++this.seq}`, true); return this.sit(l, side) ? side : null; }
   join(l) { if (this.me || !l) return null; const side = l.seats.a ? 'b' : 'a'; return this.sit(l, side) ? side : null; }
+  // podchodzę do stołu od strony `side`: jak ktoś czeka (najlepiej po drugiej stronie) — dołączam do jego gry, inaczej zakładam swoją
+  quickPlay(side) {
+    const wait = this.joinable().sort((x, y) => y.born - x.born);
+    const best = wait.find((l) => !l.seats[side]) || wait[0];
+    return best ? this.join(best) : this.createOwn(side);
+  }
   // które lobby widać na stole: moje, a jak nie gram — to, w którym trwa mecz (albo najnowsze)
   shown() {
     if (this.me) return this.myLobby();

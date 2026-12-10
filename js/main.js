@@ -77,7 +77,7 @@ const music = new Music('assets/music/summer-night.mp3', 0.22, 1.5);
   try { const s = localStorage.getItem('mbm-glosnosc'); if (s !== null) saved = Math.max(0, Math.min(100, Number(s) || 0)); } catch { /* brak pamięci */ }
   const set = (pct) => {
     range.value = pct; music.userVolume = pct / 100; val.textContent = pct + '%';
-    icon.textContent = pct === 0 ? '🔇' : pct < 50 ? '🔉' : '🔊';
+    icon.textContent = pct === 0 ? 'Muzyka: wył.' : 'Muzyka';
     if (pct > 0) lastLoud = pct;
     try { localStorage.setItem('mbm-glosnosc', String(pct)); } catch { /* jw. */ }
   };
@@ -194,7 +194,7 @@ function updateVape(dt) {
         held.exhale = 0;
         player.vaping = 'exhale';
         vapeMusic = held.exhaleDur + 1.0;
-        if (held.inhale > 3) showMessage(held.inhale > 6 ? 'MEGA BUCH! ☁️☁️☁️☁️' : 'Porządny buch! ☁️☁️');
+        if (held.inhale > 3) showMessage(held.inhale > 6 ? 'MEGA BUCH!' : 'Porządny buch!');
       }
     } else held.exhale += dt;
     held.mesh.userData.glow.color.setHex(inhale && Math.sin(held.t * 30) > -0.4 ? 0xffffff : held.def.glow);
@@ -262,7 +262,7 @@ function drawHint(text) {
   // klawisz: żółty kwadracik z czarną ramką i cieniem (jak przycisk PLAY)
   g.fillStyle = '#000'; g.beginPath(); g.roundRect(136, 12, 56, 56, 12); g.fill();
   g.fillStyle = '#ffd23a'; g.lineWidth = 5; g.strokeStyle = '#000'; g.beginPath(); g.roundRect(130, 6, 56, 56, 12); g.fill(); g.stroke();
-  g.fillStyle = '#000'; g.font = `bold ${touch.enabled ? 30 : 36}px "Comic Sans MS", sans-serif`; g.fillText(touch.enabled ? '👆' : 'E', 158, 36);
+  g.fillStyle = '#000'; g.font = `bold ${touch.enabled ? 19 : 36}px "Comic Sans MS", sans-serif`; g.fillText(touch.enabled ? 'Użyj' : 'E', 158, 36);   // telefon: napis jak na przycisku
   if (text) {
     g.font = 'bold 26px "Comic Sans MS", sans-serif'; g.lineWidth = 7; g.strokeStyle = '#000'; g.strokeText(text, 160, 96);
     g.fillStyle = '#fff'; g.fillText(text, 160, 96);
@@ -339,20 +339,21 @@ const ahIts = ['a', 'b'].map((side) => {
   const sp = ah.standPos(ahTable, side); sp.z += (side === 'a' ? 1 : -1) * 1.0;   // przed barierą wokół stołu
   const it = world.addInteract(sp.x, 0.5, sp.z, 1.4, '');
   it.hintY = 1.5;
-  it.action = () => openAhMenu();
+  it.action = () => openAhMenu(side);
   return it;
 });
 function ahSeat(side) { if (!side) return; closeAhMenu(); teleport(ah.standPos(ahTable, side), ah.standFacing(side)); }
 // menu przy stole: „Nowa gra” (własne lobby) albo dołącz do kogoś, kto czeka
 const ahMenu = document.createElement('div'); ahMenu.id = 'ah-menu'; document.body.append(ahMenu);
-function openAhMenu() {
+function openAhMenu(side) {
   const wait = ah.joinable();
-  if (!wait.length) { ahSeat(ah.createOwn()); return; }   // nikt nie czeka → od razu własny stół
+  // 0–1 czekających: od razu do gry (dołączenie do czekającego albo własny stół po tej stronie, z której podszedłem)
+  if (wait.length <= 1) { ahSeat(ah.quickPlay(side)); return; }
   document.exitPointerLock?.();
   ahMenu.innerHTML = '<div class="t">AIR HOCKEY</div>';
   const btn = (txt, fn, key) => { const b = document.createElement('button'); b.textContent = (touch.enabled ? '' : `[${key}] `) + txt; b.onclick = fn; ahMenu.append(b); };
-  btn('Nowa gra (twój stół)', () => ahSeat(ah.createOwn()), 1);
-  wait.slice(0, 4).forEach((l, i) => btn(`Zagraj z: ${(l.seats.a || l.seats.b).nick}`, () => ahSeat(ah.join(l)), i + 2));
+  wait.slice(0, 4).forEach((l, i) => btn(`Zagraj z: ${(l.seats.a || l.seats.b).nick}`, () => ahSeat(ah.join(l)), i + 1));
+  btn('Nowa gra (twój stół)', () => ahSeat(ah.createOwn(side)), Math.min(wait.length, 4) + 1);
   btn('Anuluj', closeAhMenu, 'Esc');
   ahMenu.style.display = 'flex';
 }
@@ -388,6 +389,22 @@ for (const k of ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'C', '0', 'OK']) {
   vmPad.append(b);
 }
 document.body.append(vmPad);
+// telefon: przycisk pełnego ekranu (chowa pasek przeglądarki; działa też w okienku gry na stronie sklepu)
+{
+  const de = document.documentElement, can = document.fullscreenEnabled || document.webkitFullscreenEnabled;
+  if (touch.enabled && can) {
+    const fs = document.createElement('button'); fs.id = 'fs-btn'; document.body.append(fs);
+    const isFs = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+    const upd = () => { fs.textContent = isFs() ? 'Zamknij pełny ekran' : 'Pełny ekran'; };
+    fs.addEventListener('click', () => {
+      try {
+        if (isFs()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+        else (de.requestFullscreen || de.webkitRequestFullscreen).call(de, { navigationUI: 'hide' });
+      } catch { /* przeglądarka nie pozwala */ }
+    });
+    addEventListener('fullscreenchange', upd); addEventListener('webkitfullscreenchange', upd); upd();
+  }
+}
 vm.it.hintY = 2.15;   // „E” nad automatem
 
 // ---------- ekwipunek: pasek 6 slotów (1–6 = wybór, Q = użyj), zapis w przeglądarce ----------
@@ -498,7 +515,7 @@ for (const ev of ['keydown', 'keyup', 'pointerdown']) document.getElementById('c
 // ---------- telefon: przyciski Vape (przytrzymaj = zaciąganie, jak Q) i Czat ----------
 if (touch.enabled) {
   const ui = document.getElementById('touch-ui');
-  ui.insertAdjacentHTML('beforeend', '<button class="t-btn t-vape">Vape</button><button class="t-btn t-chat">💬</button>');
+  ui.insertAdjacentHTML('beforeend', '<button class="t-btn t-vape">Vape</button><button class="t-btn t-chat">Czat</button>');
   const vapeBtn = ui.querySelector('.t-vape'), chatBtn = ui.querySelector('.t-chat');
   const q = (type) => dispatchEvent(new KeyboardEvent(type, { code: 'KeyQ', key: 'q' }));
   vapeBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); vapeBtn.classList.add('on'); q('keydown'); });
@@ -591,7 +608,7 @@ function frame() {
   // podpowiedź „E” wisi nad obiektem (klawisz + krótki opis); napis w rogu zostaje tylko przy stole / automacie (nie ma nad czym)
   const promptText = ah.me ? '[E] Odejdź od stołu' : vm.active ? '[E] Odejdź od automatu' : '';
   promptEl.style.display = ah.me || vm.active ? 'block' : 'none';
-  promptEl.textContent = promptText.replace('[E]', touch.enabled ? '👆' : '[E]');
+  promptEl.textContent = touch.enabled ? promptText.replace('[E] ', '') : promptText;
   updateHint(currentIt, t);
   touch.setInteract(!!currentIt || !!ah.me || vm.active);
   if ((currentIt || ah.me || vm.active) && input.hit('KeyE')) interact();   // (Enter otwiera czat)

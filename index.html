@@ -62,6 +62,11 @@
   #vm-pad { display: none; position: fixed; left: calc(12px + env(safe-area-inset-left)); bottom: calc(20px + env(safe-area-inset-bottom)); z-index: 12;
     grid-template-columns: repeat(3, 50px); gap: 6px; touch-action: none; }
   body.touch.in-vm #vm-pad { display: grid; }
+  #fs-btn { position: fixed; top: calc(6px + env(safe-area-inset-top)); right: calc(8px + env(safe-area-inset-right)); z-index: 30;
+    font: bold 13px "Comic Sans MS", "Comic Sans", cursive; color: #000; background: rgba(255,255,255,.9); border: 3px solid #000; padding: 3px 10px;
+    border-radius: 10px 5px 11px 6px / 6px 10px 5px 11px; box-shadow: 2px 2px 0 rgba(0,0,0,.6); }
+  #fs-btn:active { transform: translate(2px, 2px); box-shadow: none; }
+  body.in-ui #fs-btn { display: none; }
   body.touch.in-vm #prompt { top: calc(40px + env(safe-area-inset-top)); bottom: auto !important; }
   #vm-pad button { height: 46px; font: bold 20px "Comic Sans MS", "Comic Sans", cursive; color: #000; background: rgba(255,255,255,.9); border: 3px solid #000;
     border-radius: 10px 5px 11px 6px / 6px 10px 5px 11px; box-shadow: 2px 2px 0 rgba(0,0,0,.6); padding: 0; }
@@ -89,7 +94,7 @@
   .t-chat { display: none; }   /* (czat ma własne okienko po lewej) */
   /* czat na telefonie: zwinięty do samego nagłówka, rozwija się po dotknięciu */
   body.touch #chat-panel { bottom: auto; top: 122px; left: 8px; width: min(230px, 58vw); font-size: 12px; }
-  @media (orientation: landscape) { body.touch #chat-panel { top: calc(8px + env(safe-area-inset-top)); left: auto; right: calc(8px + env(safe-area-inset-right)); width: min(220px, 30vw); } }
+  @media (orientation: landscape) { body.touch #chat-panel { top: calc(44px + env(safe-area-inset-top)); left: auto; right: calc(8px + env(safe-area-inset-right)); width: min(220px, 30vw); } }
   body.touch #chat-head { padding: 2px 8px; }
   body.touch #chat-head .t { font-size: 13px; }
   body.touch #chat-open { font-size: 11px; padding: 1px 8px; }
@@ -117,7 +122,7 @@
 <canvas id="game"></canvas>
 <div id="vape-pink"></div>
 <div id="prompt">[E] Sprawdź</div>
-<div id="vol"><span id="vol-icon">🔊</span><input id="vol-range" type="range" min="0" max="100" value="100" title="Głośność muzyki" aria-label="Głośność muzyki"><span id="vol-val">100%</span></div>
+<div id="vol"><span id="vol-icon">Muzyka</span><input id="vol-range" type="range" min="0" max="100" value="100" title="Głośność muzyki" aria-label="Głośność muzyki"><span id="vol-val">100%</span></div>
 <div id="chat-panel">
   <div id="chat-head"><span class="t">CHAT</span><button id="chat-open" type="button">Napisz</button></div>
   <div id="chat-log"></div>

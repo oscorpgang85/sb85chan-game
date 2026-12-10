@@ -89,7 +89,7 @@ export class Inventory {
       this.el.appendChild(d);
     });
     const cur = this.current;
-    const key = document.body.classList.contains('touch') ? '👆' : '[Q]';   // telefon: dotknięcie slotu = użycie
+    const key = document.body.classList.contains('touch') ? 'dotknij:' : '[Q]';   // telefon: dotknięcie slotu = użycie
     this.label.textContent = cur ? `${ITEMS[cur.id].name} — ${key} ${ITEMS[cur.id].verb.toLowerCase()}` : '';
   }
 }
