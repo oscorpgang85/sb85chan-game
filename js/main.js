@@ -69,7 +69,7 @@ const music = new Music('assets/music/summer-night.mp3', 0.22, 1.5);
 // suwak głośności muzyki (lewy górny róg, zapamiętany); klik w ikonkę = wycisz / przywróć
 {
   const range = document.getElementById('vol-range'), icon = document.getElementById('vol-icon'), val = document.getElementById('vol-val');
-  let saved = 100, lastLoud = 100;
+  let saved = 50, lastLoud = 50;   // domyślnie 50 % (stockowa muzyka o połowę ciszej)
   try { const s = localStorage.getItem('mbm-glosnosc'); if (s !== null) saved = Math.max(0, Math.min(100, Number(s) || 0)); } catch { /* brak pamięci */ }
   const set = (pct) => {
     range.value = pct; music.userVolume = pct / 100; val.textContent = pct + '%';
@@ -226,13 +226,53 @@ tvScreen.rotation.y = -Math.PI / 2; tvScreen.position.set(R.x + 3.485, 1.15, R.z
 scene.add(tvScreen);
 const tvIt = world.addInteract(R.x + 2.4, R.y + 0.5, R.z - 2, 1.6, '');
 tvIt.prompt = '[E] Włącz telewizor';
-tvIt.action = () => {
-  const on = video.paused;
-  if (on) video.play().catch(() => {}); else video.pause();
+// stan TV jest wspólny dla całego serwera: kto włączy, ten rozsyła { t:'tv', on, pos, at }; włączony TV co 6 s wysyła
+// synchronizację czasu, żeby spóźnialscy widzieli ten sam moment filmu
+function setTv(on, pos) {
+  if (on) { if (pos !== undefined && Math.abs(video.currentTime - pos) > 1.5) { try { video.currentTime = pos; } catch { /* jeszcze nie wczytany */ } } video.play().catch(() => {}); }
+  else video.pause();
   tvMat.map = on ? tvTex : null; tvMat.color.set(on ? 0xffffff : 0x0a0a0a); tvMat.needsUpdate = true;
   tvIt.prompt = on ? '[E] Wyłącz telewizor' : '[E] Włącz telewizor';
-};
+}
+const sendTv = (on) => net.send({ t: 'tv', on: on ? 1 : 0, pos: Math.round(video.currentTime * 10) / 10, at: Date.now() });
+tvIt.action = () => { const on = video.paused; setTv(on); sendTv(on); };
+let tvSyncT = 0;
+function updateTv(dt) {
+  // dźwięk telewizora słychać też na zewnątrz pokoju: głośniej im bliżej (z basenu ledwo, pod oknem wyraźnie)
+  const d = Math.hypot(player.pos.x - tvScreen.position.x, player.pos.y - tvScreen.position.y, player.pos.z - tvScreen.position.z);
+  const k = Math.pow(Math.max(0, Math.min(1, 1 - (d - 2) / 16)), 1.7);
+  video.volume = Math.max(0, Math.min(1, k * (music.maxVolume > 0 ? music.userVolume : 0)));
+  if (!video.paused && (tvSyncT += dt) > 6) { tvSyncT = 0; sendTv(true); }
+}
 
+// ---------- podpowiedź nad obiektem: mały klawisz „E” (na telefonie palec) i opis czynności, lekko podskakuje ----------
+const hintCanvas = document.createElement('canvas'); hintCanvas.width = 320; hintCanvas.height = 128;
+const hintTex = new THREE.CanvasTexture(hintCanvas); hintTex.colorSpace = THREE.SRGBColorSpace;
+const hint = new THREE.Sprite(new THREE.SpriteMaterial({ map: hintTex, depthTest: false, transparent: true }));
+hint.scale.set(1.25, 0.5, 1); hint.renderOrder = 12; hint.visible = false; scene.add(hint);
+let hintKey = '';
+function drawHint(text) {
+  const g = hintCanvas.getContext('2d');
+  g.clearRect(0, 0, 320, 128);
+  g.lineJoin = 'round'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  // klawisz: żółty kwadracik z czarną ramką i cieniem (jak przycisk PLAY)
+  g.fillStyle = '#000'; g.beginPath(); g.roundRect(136, 12, 56, 56, 12); g.fill();
+  g.fillStyle = '#ffd23a'; g.lineWidth = 5; g.strokeStyle = '#000'; g.beginPath(); g.roundRect(130, 6, 56, 56, 12); g.fill(); g.stroke();
+  g.fillStyle = '#000'; g.font = `bold ${touch.enabled ? 30 : 36}px "Comic Sans MS", sans-serif`; g.fillText(touch.enabled ? '👆' : 'E', 158, 36);
+  if (text) {
+    g.font = 'bold 26px "Comic Sans MS", sans-serif'; g.lineWidth = 7; g.strokeStyle = '#000'; g.strokeText(text, 160, 96);
+    g.fillStyle = '#fff'; g.fillText(text, 160, 96);
+  }
+  hintTex.needsUpdate = true;
+}
+function updateHint(it, t) {
+  hint.visible = !!it;
+  if (!it) { hintKey = ''; return; }
+  const text = (it.prompt || '[E] Sprawdź').replace('[E] ', '').replace(/^Gra: /, '');
+  const key = text + (touch.enabled ? '|t' : '');
+  if (key !== hintKey) { hintKey = key; drawHint(text); }
+  hint.position.set(it.pos.x, (it.hintY ?? it.pos.y + 0.9) + Math.sin(t * 3) * 0.04, it.pos.z);
+}
 function nearestInteract() {
   let best = null, bd = Infinity;
   for (const it of world.interactables) {
@@ -293,6 +333,7 @@ const ahTable = ah.addTable(motel.spawn.x - 11.8, 5.2);
 const ahIts = ['a', 'b'].map((side) => {
   const sp = ah.standPos(ahTable, side);
   const it = world.addInteract(sp.x, 0.5, sp.z, 0.9, '');
+  it.hintY = 1.5;
   it.action = () => {
     if (!ah.sit(ahTable, side)) return;
     teleport(ah.standPos(ahTable, side), ah.standFacing(side));
@@ -316,6 +357,7 @@ addEventListener('keydown', (e) => { if (e.code === 'Escape' && ah.me) standUp()
 var vm = new VendingMachine(scene, world, motel.spawn.x + 3.85, -10.55, net, params.has('mute'));
 vm.ear = player.pos;
 vm.it.action = () => { teleport(vm.standPos, Math.PI); vm.open(); };
+vm.it.hintY = 2.15;   // „E” nad automatem
 
 // ---------- ekwipunek: pasek 6 slotów (1–6 = wybór, Q = użyj), zapis w przeglądarce ----------
 const inv = new Inventory((i, item, src) => { if (src === 'pointer' && item.id.startsWith('snack_')) useItem(); });
@@ -333,6 +375,7 @@ addEventListener('keydown', (e) => {
   if (m && !vm.active && !nickBox.isConnected) inv.select(+m[1] - 1);
 });
 net.h.onVm = (d) => vm.vend(String(d.k), false);
+net.h.onTv = (d) => setTv(!!d.on, d.on ? (+d.pos || 0) + Math.max(0, (Date.now() - (+d.at || Date.now())) / 1000) : undefined);
 addEventListener('keydown', (e) => { if (e.code === 'Escape' && vm.active) { vm.close(); model.root.visible = true; } });
 
 // ---------- okno pokoju 207: w środku mruga światło (widać z basenu) ----------
@@ -380,10 +423,11 @@ function bubble(root, text) {
 }
 function logChat(nick, text) {
   const row = document.createElement('div');
-  row.textContent = `${nick}: ${text}`;
+  const b = document.createElement('b'); b.textContent = nick + ': ';
+  row.append(b, document.createTextNode(text));
   chatLog.append(row);
-  while (chatLog.children.length > 6) chatLog.firstChild.remove();
-  setTimeout(() => row.remove(), 15000);
+  while (chatLog.children.length > 40) chatLog.firstChild.remove();   // historia zostaje w okienku (przewijana)
+  chatLog.scrollTop = chatLog.scrollHeight;
 }
 net.h.onChat = (d) => {
   const r = remotes.map.get(d.id);
@@ -406,6 +450,9 @@ addEventListener('keydown', (e) => {
   if (!nickBox.isConnected && !vm?.active && chatBox.style.display !== 'block' && (e.key === 'Enter' || e.code === 'KeyT')) { e.preventDefault(); chatOpen(); }
 });
 chatIn.addEventListener('blur', () => { if (!chatIn.value.trim()) chatClose(); });   // telefon: dotknięcie obok zamyka pusty czat
+// nagłówek CHAT / przycisk „Napisz” otwiera pole do pisania (to samo co Enter / T)
+document.getElementById('chat-head').addEventListener('pointerdown', (e) => { e.preventDefault(); if (!nickBox.isConnected) { if (chatBox.style.display === 'block') chatClose(); else chatOpen(); } });
+for (const ev of ['keydown', 'keyup', 'pointerdown']) document.getElementById('chat-panel').addEventListener(ev, (e) => { if (ev !== 'pointerdown' || e.target.id !== 'chat-log') e.stopPropagation(); });
 
 // ---------- telefon: przyciski Vape (przytrzymaj = zaciąganie, jak Q) i Czat ----------
 if (touch.enabled) {
@@ -467,6 +514,7 @@ function frame() {
   if (input.hit('KeyQ') && !vm.active) useItem();
   updateVape(dt);
   updateEating(dt);
+  updateTv(dt);
   updateHand(); updateCarry();
   music.want('motel', motel.inMotelArea(player.pos));
   music.want('vape', vapeMusic > 0);
@@ -495,9 +543,11 @@ function frame() {
   } else blob.visible = false;
 
   currentIt = !ah.me && !vm.active && player.onGround && player.busy <= 0 ? nearestInteract() : null;
-  const promptText = ah.me ? '[E] Odejdź od stołu' : vm.active ? '[E] Odejdź od automatu' : currentIt?.prompt || '[E] Sprawdź';
-  promptEl.style.display = currentIt || ah.me || vm.active ? 'block' : 'none';
+  // podpowiedź „E” wisi nad obiektem (klawisz + krótki opis); napis w rogu zostaje tylko przy stole / automacie (nie ma nad czym)
+  const promptText = ah.me ? '[E] Odejdź od stołu' : vm.active ? '[E] Odejdź od automatu' : '';
+  promptEl.style.display = ah.me || vm.active ? 'block' : 'none';
   promptEl.textContent = promptText.replace('[E]', touch.enabled ? '👆' : '[E]');
+  updateHint(currentIt, t);
   touch.setInteract(!!currentIt || !!ah.me || vm.active);
   if ((currentIt || ah.me || vm.active) && input.hit('KeyE')) interact();   // (Enter otwiera czat)
   if (player.pos.y < -25) teleport(motel.spawn, motel.spawnFacing);   // wypadnięcie poza świat

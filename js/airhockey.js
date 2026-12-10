@@ -1,12 +1,13 @@
 // Air hockey przy basenie motelu: stół 3D (neonowa skrzynia, blat z dziurkami, bandy, tablica wyników nad stołem),
-// mecz 1 na 1 do 7 goli. Każda para graczy, która stanie po obu stronach stołu, gra swój mecz; reszta tylko patrzy.
-// Sieć: komunikaty { t:'ah' } przez net.send. Fizykę liczy gracz strony A (+z), gracz B wysyła pozycję swojej łopatki.
+// mecz 1 na 1 do 10 goli. Każda para graczy, która stanie po obu stronach stołu, gra swój mecz; reszta tylko patrzy.
+// Samemu gra się z botem (pusta strona stołu). Sieć: komunikaty { t:'ah' } przez net.send. Fizykę liczy gracz strony A (+z)
+// — a gdy przy stole jest tylko jedna osoba, to ona; drugi gracz wysyła pozycję swojej łopatki.
 import * as THREE from 'three';
 
 const W = 1.3, L = 2.4, TOP = 0.82;               // blat: szerokość (x), długość (z), wysokość
 const PR = 0.055, MR = 0.085, GOAL = 0.24;         // promień krążka, promień łopatki, pół-szerokość bramki
 const HW = W / 2 - 0.05, HL = L / 2 - 0.05;        // pole gry wewnątrz band
-const WIN = 7, MAXV = 7, MALLET_V = 10, E = 0.9;
+const WIN = 10, MAXV = 7, MALLET_V = 10, BOT_V = 4.2, E = 0.9;
 const COL = { a: 0x30e0ff, b: 0xff4fc8 };
 
 function fieldTex() {
@@ -113,6 +114,9 @@ export class AirHockey {
     if (!s) return '[E] Zagraj w air hockey';
     return `Gra: ${s.nick}`;
   }
+  // kto liczy fizykę: przy dwóch graczach strona A, przy jednym — ten jeden
+  authSide(t) { return t.seats.a ? 'a' : t.seats.b ? 'b' : null; }
+  isBot(t, side) { return !t.seats[side] && !!t.seats[side === 'a' ? 'b' : 'a']; }
   sit(t, side) {
     if (this.me || (t.seats[side] && t.seats[side].id !== this.myId())) return false;
     t.seats[side] = { id: this.myId(), nick: this.getNick(), seen: performance.now() };
@@ -145,9 +149,11 @@ export class AirHockey {
       }
       t.seats[side] = { id: d.id, nick: String(d.n || 'Gracz').slice(0, 16), seen: performance.now() };
     } else if (d.k === 'm') {
-      if (t.seats.b?.id === d.id) t.target.b.set(+d.x || 0, +d.z || 0);
+      const side = t.seats.a?.id === d.id ? 'a' : t.seats.b?.id === d.id ? 'b' : null;
+      if (side && side !== this.authSide(t)) t.target[side].set(+d.x || 0, +d.z || 0);
     } else if (d.k === 'st') {
-      if (t.seats.a?.id !== d.id || this.isAuth(t)) return;
+      const auth = this.authSide(t);
+      if (!auth || t.seats[auth]?.id !== d.id || this.isAuth(t)) return;
       const prevV = t.v.clone();
       t.p.set(d.px, d.pz); t.v.set(d.vx, d.vz); t.stAt = performance.now();
       if (!(this.me && this.me.tb === t.i && this.me.side === 'a')) t.m.a.set(d.ax, d.az);
@@ -159,7 +165,7 @@ export class AirHockey {
   }
   onLeave(id) { for (const t of this.tables) for (const s of ['a', 'b']) if (t.seats[s]?.id === id) t.seats[s] = null; }
   reset() { for (const t of this.tables) t.seats = { a: null, b: null }; if (this.me) { const m = this.me; this.me = null; this.sit(this.tables[m.tb], m.side); } }
-  isAuth(t) { return this.me && this.me.tb === t.i && this.me.side === 'a'; }
+  isAuth(t) { return !!this.me && this.me.tb === t.i && this.me.side === this.authSide(t); }
 
   // ---------- klatka ----------
   update(dt, camera) {
@@ -195,19 +201,30 @@ export class AirHockey {
     t.target[side].set(lx, lz);
     if (!this.isAuth(t)) this.moveMallet(t, side, dt);   // u gracza B łopatka rusza się od razu (bez czekania na sieć)
   }
-  moveMallet(t, side, dt) {
-    const m = t.m[side], d = t.target[side].clone().sub(m), max = MALLET_V * dt;
+  // bot: pilnuje bramki śledząc krążek, a gdy krążek wjedzie na jego połowę — podjeżdża od tyłu i wybija
+  botAim(t, side) {
+    const sg = side === 'a' ? 1 : -1, p = t.p, v = t.v;
+    const home = new THREE.Vector2(THREE.MathUtils.clamp(p.x * 0.5, -HW + MR, HW - MR), sg * HL * 0.78);
+    const onMySide = p.y * sg > 0.05, towardMe = v.y * sg > -0.5;
+    if (t.ph === 'play' && onMySide && towardMe && Math.abs(p.y) < HL) {
+      const tx = THREE.MathUtils.clamp(p.x, -HW + MR, HW - MR), tz = THREE.MathUtils.clamp((p.y + sg * (PR + MR) * 0.55) * sg, MR, HL - MR) * sg;
+      t.target[side].set(tx, tz);
+    } else t.target[side].copy(home);
+  }
+  moveMallet(t, side, dt, speed = MALLET_V) {
+    const m = t.m[side], d = t.target[side].clone().sub(m), max = speed * dt;
     if (d.length() > max) d.setLength(max);
     t.mv[side].copy(d).divideScalar(Math.max(dt, 1e-4));
     m.add(d);
   }
 
   simulate(t, dt) {
-    const seated = t.seats.a && t.seats.b;
+    const seated = t.seats.a || t.seats.b;
     if (!seated) { t.ph = 'wait'; t.sa = t.sb = 0; t.p.set(0, 0); t.v.set(0, 0); }
     else if (t.ph === 'wait') { t.ph = 'count'; t.pt = 3; t.sa = t.sb = 0; t.p.set(0, 0); t.v.set(0, 0); }
+    for (const s of ['a', 'b']) if (this.isBot(t, s)) this.botAim(t, s);
     const old = { a: t.m.a.clone(), b: t.m.b.clone() };
-    this.moveMallet(t, 'a', dt); this.moveMallet(t, 'b', dt);
+    this.moveMallet(t, 'a', dt, this.isBot(t, 'a') ? BOT_V : MALLET_V); this.moveMallet(t, 'b', dt, this.isBot(t, 'b') ? BOT_V : MALLET_V);
     const now = { a: t.m.a.clone(), b: t.m.b.clone() };
     if (t.ph === 'count' || t.ph === 'goal' || t.ph === 'win') {
       t.pt -= dt;
@@ -248,7 +265,7 @@ export class AirHockey {
   }
   // widzowie i gracz B: krążek z ostatniego stanu, przesunięty o czas, który minął
   follow(t, dt) {
-    if (!t.seats.a) { t.ph = 'wait'; t.p.set(0, 0); t.v.set(0, 0); t.sa = t.sb = 0; }
+    if (!t.seats.a && !t.seats.b) { t.ph = 'wait'; t.p.set(0, 0); t.v.set(0, 0); t.sa = t.sb = 0; }
     const age = Math.min(0.15, (performance.now() - t.stAt) / 1000);
     const px = THREE.MathUtils.clamp(t.p.x + t.v.x * age, -HW + PR, HW - PR), pz = t.p.y + t.v.y * age;
     t.show.x += (px - t.show.x) * Math.min(1, dt * 20); t.show.y += (pz - t.show.y) * Math.min(1, dt * 20);
@@ -262,12 +279,12 @@ export class AirHockey {
       const g = t.mallets[s], m = t.m[s];
       g.position.x += (m.x - g.position.x) * Math.min(1, dt * 30);
       g.position.z += (m.y - g.position.z) * Math.min(1, dt * 30);
-      g.visible = !!t.seats[s];
+      g.visible = !!t.seats[s] || this.isBot(t, s);
     }
     this.drawScore(t);
   }
   drawScore(t) {
-    const na = t.seats.a?.nick || '—', nb = t.seats.b?.nick || '—';
+    const na = t.seats.a?.nick || (this.isBot(t, 'a') ? 'BOT' : '—'), nb = t.seats.b?.nick || (this.isBot(t, 'b') ? 'BOT' : '—');
     let mid = `${t.sa} : ${t.sb}`;
     if (t.ph === 'wait') mid = 'CZEKAM...';
     else if (t.ph === 'count') mid = String(Math.max(1, Math.ceil(t.pt)));
@@ -290,8 +307,9 @@ export class AirHockey {
   // kamera gracza: za własną bramką, nad stołem
   camera(camera) {
     const t = this.tables[this.me.tb], sg = this.me.side === 'a' ? 1 : -1;
-    camera.position.set(t.x, TOP + 1.35, t.z + sg * (L / 2 + 0.75));
-    camera.lookAt(t.x, TOP, t.z - sg * 0.35);
+    // wyżej i trochę dalej za własną bramką: cały blat z bandami i bramką przeciwnika w kadrze, tablica wyników u góry
+    camera.position.set(t.x, TOP + 2.05, t.z + sg * (L / 2 + 1.05));
+    camera.lookAt(t.x, TOP - 0.05, t.z - sg * 0.1);
   }
 
   // krótkie dźwięki (WebAudio), tylko gdy kamera blisko stołu

@@ -23,9 +23,18 @@
     text-shadow: 2px 2px 0 #000; display: none; cursor: pointer;
   }
   /* start: czarny ekran, „NICK” Comic Sansem, Enter = do gry */
-  #chat-log { position: fixed; left: 14px; bottom: 60px; font-size: 17px; pointer-events: none; max-width: min(520px, 70vw); line-height: 1.35; }
-  #chat-box { position: fixed; left: 14px; bottom: 18px; display: none; z-index: 20; }
-  #chat-box input { font-size: 18px; width: min(460px, 70vw); padding: 4px 6px; }
+  /* stałe okienko czatu po lewej: nagłówek CHAT z przyciskiem, lista ostatnich wiadomości, pole do pisania (Enter / T / przycisk) */
+  #chat-panel { position: fixed; left: 12px; bottom: 14px; width: min(300px, 60vw); z-index: 20; font-family: "Comic Sans MS", "Comic Sans", cursive;
+    background: rgba(0,0,0,.45); border: 3px solid #000; border-radius: 12px; overflow: hidden; }
+  #chat-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px; background: #ffd23a; border-bottom: 3px solid #000; cursor: pointer; }
+  #chat-head .t { font-weight: bold; font-size: 16px; color: #000; letter-spacing: 1px; }
+  #chat-open { font: bold 13px "Comic Sans MS", "Comic Sans", cursive; color: #ffd23a; background: #000; border: 2px solid #000; border-radius: 8px; padding: 2px 10px; cursor: pointer; }
+  #chat-open:hover { background: #333; }
+  #chat-log { max-height: 128px; overflow-y: auto; padding: 4px 8px; font-size: 14px; line-height: 1.3; color: #fff; text-shadow: 1px 1px 0 #000; scrollbar-width: thin; }
+  #chat-log:empty::before { content: 'Jeszcze cicho… napisz coś!'; opacity: .6; }
+  #chat-log b { color: #ffd23a; }
+  #chat-box { display: none; padding: 4px; border-top: 2px solid #000; }
+  #chat-box input { font: 15px "Comic Sans MS", "Comic Sans", cursive; width: 100%; box-sizing: border-box; padding: 4px 6px; background: #fff; color: #000; border: 2px solid #000; border-radius: 8px; outline: none; }
   #vape-pink { position: fixed; inset: 0; pointer-events: none; opacity: 0; z-index: 2; mix-blend-mode: screen;
     background: radial-gradient(ellipse at center, rgba(255,120,200,.35) 0%, rgba(255,80,190,.55) 60%, rgba(220,40,170,.8) 100%); }
   #nick-box { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: #000;
@@ -54,9 +63,8 @@
   .t-use { right: 60px; bottom: 120px; background: #ffff60; display: none; font-size: 22px; }
   .t-vape { right: 196px; bottom: 24px; background: #ff9ae0; display: none; }
   .t-chat { right: 12px; top: 12px; width: 54px; height: 54px; background: #fff; font-size: 24px; }
-  body.touch #chat-log { bottom: auto; top: 44px; max-width: 60vw; font-size: 15px; }
-  body.touch #chat-box { bottom: auto; top: 12px; left: 50%; transform: translateX(-50%); }
-  body.touch #chat-box input { width: 70vw; font-size: 16px; }
+  body.touch #chat-panel { bottom: auto; top: 110px; left: 8px; width: min(240px, 55vw); }
+  body.touch #chat-log { max-height: 80px; font-size: 12px; }
   body.touch #prompt { top: 80px; }
   #nick-box { z-index: 60; }
 </style>
@@ -72,8 +80,11 @@
 <div id="vape-pink"></div>
 <div id="prompt">[E] Sprawdź</div>
 <div id="vol"><span id="vol-icon">🔊</span><input id="vol-range" type="range" min="0" max="100" value="100" title="Głośność muzyki" aria-label="Głośność muzyki"><span id="vol-val">100%</span></div>
-<div id="chat-log"></div>
-<div id="chat-box"><input maxlength="120" placeholder="Napisz i wciśnij Enter" aria-label="Czat"></div>
+<div id="chat-panel">
+  <div id="chat-head"><span class="t">CHAT</span><button id="chat-open" type="button">Napisz</button></div>
+  <div id="chat-log"></div>
+  <div id="chat-box"><input maxlength="120" placeholder="Napisz i wciśnij Enter" aria-label="Czat"></div>
+</div>
 <div id="nick-box" style="inset:0">
   <div class="t">NICK</div>
   <input maxlength="16" autofocus aria-label="Nick">

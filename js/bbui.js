@@ -3,7 +3,7 @@
 // Każde dziecko <body> (też dodane później) dostaje klasę .bb, a mające tło lub ramkę — .bb-panel (tło i ramka znikają).
 // Pomijane: urządzenia udające prawdziwe (telefon Docomo, pulpit Visty i gry na PC, telewizor, Pingas Cube), plansza Persony
 // i pełnoekranowe nakładki (ściemnienia, winiety).
-const SKIP_ID = new Set(['game', 'vape-pink', 'pc', 'desk', 'phone', 'photo-ui', 'photo-flash', 'photo-toast', 'jumpscare', 'tv-full', 'pingas-full', 'p5-splash']);
+const SKIP_ID = new Set(['game', 'vape-pink', 'chat-panel', 'pc', 'desk', 'phone', 'photo-ui', 'photo-flash', 'photo-toast', 'jumpscare', 'tv-full', 'pingas-full', 'p5-splash']);
 const SKIP_CLASS = ['pcapp', 'shide-menu'];
 
 const CSS = `
