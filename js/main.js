@@ -329,22 +329,23 @@ addEventListener('beforeunload', () => net.leave(true));
 // ---------- air hockey: stół w lewym dolnym rogu podwórka (południowy zachód, przy murku) ----------
 var ah = new AirHockey(scene, world, net, () => myNick, params.has('mute'));
 ah.ear = player.pos;
-const ahTable = ah.addTable(motel.spawn.x - 11.8, 5.2);
-const ahIts = ['a', 'b'].map((side) => {
-  const sp = ah.standPos(ahTable, side);
-  const it = world.addInteract(sp.x, 0.5, sp.z, 0.9, '');
+// cztery stoły w rzędzie wzdłuż zachodniej strony podwórka — każdy gracz może zająć własny
+const ahTables = [[-11.8, 5.2], [-11.8, 1.6], [-11.8, -2.0], [-11.8, -5.6]].map(([dx, z]) => ah.addTable(motel.spawn.x + dx, z));
+const ahIts = ahTables.flatMap((tb) => ['a', 'b'].map((side) => {
+  const sp = ah.standPos(tb, side);
+  const it = world.addInteract(sp.x, 0.5, sp.z, 1.1, '');
   it.hintY = 1.5;
   it.action = () => {
-    if (!ah.sit(ahTable, side)) return;
-    teleport(ah.standPos(ahTable, side), ah.standFacing(side));
+    if (!ah.sit(tb, side)) return;
+    teleport(ah.standPos(tb, side), ah.standFacing(side));
   };
-  return { it, side };
-});
+  return { it, tb, side };
+}));
 function standUp() {
-  const side = ah.me.side;
+  const tb = ah.tables[ah.me.tb], side = ah.me.side;
   ah.leave();
   model.root.visible = true;
-  const back = ah.standPos(ahTable, side); back.z += side === 'a' ? 0.5 : -0.5;
+  const back = ah.standPos(tb, side); back.z += (side === 'a' ? 1 : -1) * 1.3;   // za barierę wokół stołu
   teleport(back, ah.standFacing(side));
 }
 net.h.onAh = (d) => ah.onMsg(d);
@@ -533,7 +534,7 @@ function frame() {
     gcam.update(dt, input, player);
     if (camera.position.y < 0.1 && motel.inWater({ x: camera.position.x, y: -1, z: camera.position.z })) { camera.position.y = 0.1; camera.lookAt(gcam.target); }   // nad basenem nie pod taflę wody
   }
-  for (const { it, side } of ahIts) it.prompt = ah.promptFor(ahTable, side);
+  for (const { it, tb, side } of ahIts) it.prompt = ah.promptFor(tb, side);
 
   const gh = world.groundHeight(player.pos.x, player.pos.z, 0.05, player.pos.y + 0.05);
   if (isFinite(gh) && !player.climbing) {
