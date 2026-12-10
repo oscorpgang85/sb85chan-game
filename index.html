@@ -33,12 +33,10 @@
   #nick-box .t { font-size: 64px; font-weight: bold; color: #ffd23a; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
   #nick-box input { font: bold 30px "Comic Sans MS", "Comic Sans", cursive; width: min(360px, 80vw); padding: 8px 14px; text-align: center;
     background: #000; color: #ffd23a; border: 3px solid #ffd23a; border-radius: 10px; outline: none; }
-  /* przycisk start = neonowy szyld motelu (assets/szyld.png); najechanie = mocniejsza poświata */
-  #nick-box #play-btn { background: none; border: none; padding: 0; margin-top: 10px; cursor: pointer; transition: transform .12s, filter .12s; }
-  #nick-box #play-btn img { display: block; width: min(560px, 86vw); filter: drop-shadow(0 0 10px rgba(255,80,160,.55)); }
-  #nick-box #play-btn:hover { transform: scale(1.04); }
-  #nick-box #play-btn:hover img { filter: drop-shadow(0 0 22px rgba(255,120,200,.95)) brightness(1.12); }
-  #nick-box #play-btn:active { transform: scale(0.98); }
+  #nick-box #play-btn { font: bold 36px "Comic Sans MS", "Comic Sans", cursive; color: #000; background: #ffd23a; border: 4px solid #000; border-radius: 14px;
+    padding: 6px 44px; cursor: pointer; margin-top: 6px; box-shadow: 4px 4px 0 #000; letter-spacing: 2px; transition: transform .1s; }
+  #nick-box #play-btn:hover { transform: scale(1.06) rotate(-2deg); background: #fff; }
+  #nick-box #play-btn:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 #000; }
   /* telefon */
   body.touch #help { display: none; }
   body.touch #prompt { bottom: auto; top: 70px; right: 50%; transform: translateX(50%); font-size: 18px; }
@@ -79,7 +77,7 @@
 <div id="nick-box" style="inset:0">
   <div class="t">NICK</div>
   <input maxlength="16" autofocus aria-label="Nick">
-  <button id="play-btn" type="button" aria-label="Zagraj"><img src="assets/szyld.png" alt="Zagraj — Magic Beach Motel"></button>
+  <button id="play-btn" type="button">PLAY</button>
 </div>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script type="module" src="js/main.js"></script>
