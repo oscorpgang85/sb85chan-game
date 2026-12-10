@@ -23,6 +23,8 @@ import { VendingMachine } from './vending.js';
 import { Inventory } from './inventory.js';
 import { SnackEater, SNACKS, holdInHand } from './snacks.js';
 
+// czcionka (Comic Sans / Comic Neue na telefonie) musi być gotowa, zanim gra narysuje napisy na canvasie (nicki, tablice, podpowiedzi)
+try { await Promise.race([Promise.all(['400 20px "Comic Sans MS"', '700 20px "Comic Sans MS"'].map((f) => document.fonts.load(f))), new Promise((r) => setTimeout(r, 2500))]); } catch { /* bez czekania */ }
 const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
@@ -36,9 +38,11 @@ scene.add(sun);
 const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 260);
 // styl DS: mała rozdzielczość rozciągnięta bez wygładzania
 function resize() {
-  const scale = Math.max(1, innerHeight / (vm?.active ? 420 : 300));   // przy automacie trochę ostrzej — nadal piksele, ale numerki da się przeczytać
+  // telefon w pionie: piksele liczone od szerokości (inaczej obraz miał ~140 px szerokości i był nieczytelny)
+  const scale = Math.max(1, Math.min(innerWidth * 1.6, innerHeight) / (vm?.active ? 420 : 300));   // przy automacie trochę ostrzej — nadal piksele, ale numerki da się przeczytać
   renderer.setSize(Math.round(innerWidth / scale), Math.round(innerHeight / scale), false);
   camera.aspect = innerWidth / innerHeight;
+  camera.zoom = Math.max(0.55, Math.min(1, camera.aspect / 0.9));   // wąski ekran: szerszy kąt, żeby postać nie zasłaniała pół ekranu
   camera.updateProjectionMatrix();
 }
 resize();
@@ -329,20 +333,38 @@ addEventListener('beforeunload', () => net.leave(true));
 // ---------- air hockey: stół w lewym dolnym rogu podwórka (południowy zachód, przy murku) ----------
 var ah = new AirHockey(scene, world, net, () => myNick, params.has('mute'));
 ah.ear = player.pos;
-// cztery stoły w rzędzie wzdłuż zachodniej strony podwórka — każdy gracz może zająć własny
-const ahTables = [[-11.8, 5.2], [-11.8, 1.6], [-11.8, -2.0], [-11.8, -5.6]].map(([dx, z]) => ah.addTable(motel.spawn.x + dx, z));
-const ahIts = ahTables.flatMap((tb) => ['a', 'b'].map((side) => {
-  const sp = ah.standPos(tb, side);
-  const it = world.addInteract(sp.x, 0.5, sp.z, 1.1, '');
+// jeden stół przy zachodnim murku — każdy gracz odpala na nim własne lobby (osobny mecz), do czekających można dołączyć
+const ahTable = ah.addTable(motel.spawn.x - 11.8, 0);
+const ahIts = ['a', 'b'].map((side) => {
+  const sp = ah.standPos(ahTable, side); sp.z += (side === 'a' ? 1 : -1) * 1.0;   // przed barierą wokół stołu
+  const it = world.addInteract(sp.x, 0.5, sp.z, 1.4, '');
   it.hintY = 1.5;
-  it.action = () => {
-    if (!ah.sit(tb, side)) return;
-    teleport(ah.standPos(tb, side), ah.standFacing(side));
-  };
-  return { it, tb, side };
-}));
+  it.action = () => openAhMenu();
+  return it;
+});
+function ahSeat(side) { if (!side) return; closeAhMenu(); teleport(ah.standPos(ahTable, side), ah.standFacing(side)); }
+// menu przy stole: „Nowa gra” (własne lobby) albo dołącz do kogoś, kto czeka
+const ahMenu = document.createElement('div'); ahMenu.id = 'ah-menu'; document.body.append(ahMenu);
+function openAhMenu() {
+  const wait = ah.joinable();
+  if (!wait.length) { ahSeat(ah.createOwn()); return; }   // nikt nie czeka → od razu własny stół
+  document.exitPointerLock?.();
+  ahMenu.innerHTML = '<div class="t">AIR HOCKEY</div>';
+  const btn = (txt, fn, key) => { const b = document.createElement('button'); b.textContent = (touch.enabled ? '' : `[${key}] `) + txt; b.onclick = fn; ahMenu.append(b); };
+  btn('Nowa gra (twój stół)', () => ahSeat(ah.createOwn()), 1);
+  wait.slice(0, 4).forEach((l, i) => btn(`Zagraj z: ${(l.seats.a || l.seats.b).nick}`, () => ahSeat(ah.join(l)), i + 2));
+  btn('Anuluj', closeAhMenu, 'Esc');
+  ahMenu.style.display = 'flex';
+}
+function closeAhMenu() { ahMenu.style.display = 'none'; }
+addEventListener('keydown', (e) => {
+  if (ahMenu.style.display !== 'flex') return;
+  const n = +e.key; const bs = ahMenu.querySelectorAll('button');
+  if (e.code === 'Escape') closeAhMenu();
+  else if (n >= 1 && n < bs.length) bs[n - 1].click();
+});
 function standUp() {
-  const tb = ah.tables[ah.me.tb], side = ah.me.side;
+  const tb = ahTable, side = ah.me.side;
   ah.leave();
   model.root.visible = true;
   const back = ah.standPos(tb, side); back.z += (side === 'a' ? 1 : -1) * 1.3;   // za barierę wokół stołu
@@ -358,6 +380,14 @@ addEventListener('keydown', (e) => { if (e.code === 'Escape' && ah.me) standUp()
 var vm = new VendingMachine(scene, world, motel.spawn.x + 3.85, -10.55, net, params.has('mute'));
 vm.ear = player.pos;
 vm.it.action = () => { teleport(vm.standPos, Math.PI); vm.open(); };
+// telefon: duża klawiatura automatu na ekranie (przyciski na modelu są za małe dla palca)
+const vmPad = document.createElement('div'); vmPad.id = 'vm-pad';
+for (const k of ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'C', '0', 'OK']) {
+  const b = document.createElement('button'); b.textContent = k; if (k === 'C' || k === 'OK') b.className = k === 'C' ? 'c' : 'ok';
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); vm.press(k); });
+  vmPad.append(b);
+}
+document.body.append(vmPad);
 vm.it.hintY = 2.15;   // „E” nad automatem
 
 // ---------- ekwipunek: pasek 6 slotów (1–6 = wybór, Q = użyj), zapis w przeglądarce ----------
@@ -365,8 +395,8 @@ const inv = new Inventory((i, item, src) => { if (src === 'pointer' && item.id.s
 // pasek rośnie razem z oknem (na dużym ekranie wygląda tak samo jak w małym oknie)
 const scaleHotbar = () => {
   const z = Math.max(1, innerHeight / 620);
-  inv.el.style.zoom = z * 0.75;   // pasek mniejszy niż w grze (0,5 było za małe)
-  inv.label.style.zoom = z * 0.8;   // napis czytelny, tuż nad paskiem
+  inv.el.style.zoom = touch.enabled ? Math.min(1, innerWidth / 460) * 0.72 : z * 0.75;   // telefon: pasek mieści się w szerokości ekranu
+  inv.label.style.zoom = touch.enabled ? 0.8 : z * 0.8;   // napis czytelny, tuż nad paskiem
   if (!touch.enabled) inv.label.style.bottom = '70px';
 };
 scaleHotbar(); addEventListener('resize', scaleHotbar);
@@ -429,6 +459,10 @@ function logChat(nick, text) {
   chatLog.append(row);
   while (chatLog.children.length > 40) chatLog.firstChild.remove();   // historia zostaje w okienku (przewijana)
   chatLog.scrollTop = chatLog.scrollHeight;
+  if (touch.enabled && chatPanel.classList.contains('collapsed')) {   // telefon: nowa wiadomość pokazuje się na 6 s
+    chatPanel.classList.remove('collapsed'); clearTimeout(logChat.t);
+    logChat.t = setTimeout(() => { if (chatBox.style.display !== 'block') chatPanel.classList.add('collapsed'); }, 6000);
+  }
 }
 net.h.onChat = (d) => {
   const r = remotes.map.get(d.id);
@@ -451,8 +485,14 @@ addEventListener('keydown', (e) => {
   if (!nickBox.isConnected && !vm?.active && chatBox.style.display !== 'block' && (e.key === 'Enter' || e.code === 'KeyT')) { e.preventDefault(); chatOpen(); }
 });
 chatIn.addEventListener('blur', () => { if (!chatIn.value.trim()) chatClose(); });   // telefon: dotknięcie obok zamyka pusty czat
-// nagłówek CHAT / przycisk „Napisz” otwiera pole do pisania (to samo co Enter / T)
-document.getElementById('chat-head').addEventListener('pointerdown', (e) => { e.preventDefault(); if (!nickBox.isConnected) { if (chatBox.style.display === 'block') chatClose(); else chatOpen(); } });
+// nagłówek CHAT / przycisk „Napisz” otwiera pole do pisania (to samo co Enter / T); na telefonie panel startuje zwinięty
+const chatPanel = document.getElementById('chat-panel');
+if (touch.enabled) chatPanel.classList.add('collapsed');
+document.getElementById('chat-head').addEventListener('pointerdown', (e) => {
+  e.preventDefault(); if (nickBox.isConnected) return;
+  if (chatPanel.classList.contains('collapsed')) { chatPanel.classList.remove('collapsed'); chatOpen(); return; }
+  if (chatBox.style.display === 'block') { chatClose(); if (touch.enabled) chatPanel.classList.add('collapsed'); } else chatOpen();
+});
 for (const ev of ['keydown', 'keyup', 'pointerdown']) document.getElementById('chat-panel').addEventListener(ev, (e) => { if (ev !== 'pointerdown' || e.target.id !== 'chat-log') e.stopPropagation(); });
 
 // ---------- telefon: przyciski Vape (przytrzymaj = zaciąganie, jak Q) i Czat ----------
@@ -506,6 +546,7 @@ function frame() {
   model.animate(player, dt, t);
   footsteps.update(dt, player, motel.inWater(player.pos) ? 'water' : 'stone', true);
   remotes.update(dt, t, 'motel');
+  for (const id of ah.hiddenIds()) { const r = remotes.map.get(id); if (r) r.model.root.visible = false; }   // gracze z innych lobby air hockeya
   netTick(dt);
   dust.update(dt);
   splashFx.update(dt);
@@ -527,6 +568,8 @@ function frame() {
   if (vm.active !== hiRes) { hiRes = vm.active; resize(); }
   winFlicker(t);
   const hbShow = ah.me || vm.active ? 'none' : '';   // przy air hockeyu i automacie bez ekwipunku (zasłaniał okienko odbioru)
+  document.body.classList.toggle('in-ui', !!(ah.me || vm.active));
+  document.body.classList.toggle('in-vm', !!vm.active);   // telefon: chowa joystick i akcje, zostaje „Użyj” = odejdź
   if (inv.el.style.display !== hbShow) { inv.el.style.display = hbShow; inv.label.style.display = hbShow; }
   if (ah.me) { ah.camera(camera); model.root.visible = false; }
   else if (vm.active) { vm.camera(camera); model.root.visible = false; }
@@ -534,7 +577,8 @@ function frame() {
     gcam.update(dt, input, player);
     if (camera.position.y < 0.1 && motel.inWater({ x: camera.position.x, y: -1, z: camera.position.z })) { camera.position.y = 0.1; camera.lookAt(gcam.target); }   // nad basenem nie pod taflę wody
   }
-  for (const { it, tb, side } of ahIts) it.prompt = ah.promptFor(tb, side);
+  for (const it of ahIts) it.prompt = ah.label();
+  if (ahMenu.style.display === 'flex' && (ah.me || !currentIt || !ahIts.includes(currentIt))) closeAhMenu();
 
   const gh = world.groundHeight(player.pos.x, player.pos.z, 0.05, player.pos.y + 0.05);
   if (isFinite(gh) && !player.climbing) {

@@ -1,8 +1,8 @@
-// Air hockey przy basenie motelu: stół 3D (neonowa skrzynia, blat z dziurkami, bandy, tablica wyników nad stołem),
-// mecz 1 na 1 do 10 goli, kilka stołów. Każda para graczy, która stanie po obu stronach stołu, gra swój mecz; reszta tylko
-// patrzy (i nie wejdzie na stół — wokół jest niewidzialna bariera). Samemu można odbijać krążek czekając na przeciwnika
-// (bez punktów). Sieć: komunikaty { t:'ah' } przez net.send. Fizykę liczy gracz strony A (+z) — a gdy przy stole jest
-// tylko jedna osoba, to ona; drugi gracz wysyła pozycję swojej łopatki.
+// Air hockey przy basenie motelu: JEDEN stół 3D (neonowa skrzynia, blat z dziurkami, bandy, tablica wyników), ale każdy gracz
+// odpala na nim własne „lobby” (osobną instancję meczu). Do lobby, w którym ktoś czeka, można dołączyć i zagrać 1 na 1 do
+// 10 goli. Gracze z innych lobby są ukryci, więc przy stole nikt nikomu nie wchodzi w drogę; wokół stołu jest niewidzialna
+// bariera (do miejsc gracz jest teleportowany). Sieć: { t:'ah', tb:<id lobby> } przez net.send.
+// Fizykę liczy gracz strony A (twórca lobby) — a gdy przy stole jest tylko jedna osoba, to ona.
 import * as THREE from 'three';
 
 const W = 1.3, L = 2.4, TOP = 0.82;               // blat: szerokość (x), długość (z), wysokość
@@ -36,14 +36,16 @@ export class AirHockey {
   // net: Net (send, myId), getNick(): własny nick, mute: bez dźwięku
   constructor(scene, world, net, getNick, mute) {
     this.scene = scene; this.world = world; this.net = net; this.getNick = getNick; this.mute = mute;
-    this.tables = [];
-    this.me = null;                       // { tb, side } gdy stoję przy stole
+    this.tb = null;                       // fizyczny stół (jeden)
+    this.lobbies = new Map();             // id → stan meczu (każde lobby = osobna gra na tym samym stole)
+    this.seq = 0;
+    this.me = null;                       // { tb: id lobby, side } gdy stoję przy stole
     this.pointer = new THREE.Vector2(0, -0.3);
     this.ray = new THREE.Raycaster();
     this.plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(TOP + 0.015));
     this.sendT = 0;
     // co 1,5 s potwierdzenie miejsca (timer, nie klatka — karta w tle też się odzywa; nowi gracze dowiedzą się, kto gra)
-    setInterval(() => { if (this.me) this.sendSeat(this.tables[this.me.tb], this.me.side, 1); }, 1500);
+    setInterval(() => { if (this.me) this.sendSeat(this.myLobby(), this.me.side, 1); }, 1500);
     const setP = (e) => this.pointer.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
     addEventListener('pointermove', setP);
     addEventListener('pointerdown', setP);
@@ -91,38 +93,67 @@ export class AirHockey {
       const knob = new THREE.Mesh(new THREE.SphereGeometry(0.042, 14, 10), m); knob.position.y = 0.11;
       g.add(base, ring, stem, knob); g.position.y = TOP; root.add(g); return g;
     };
-    const t = {
-      i: this.tables.length, root, x, z, puck, scoreTex: st, scoreCanvas: sc, scoreKey: '',
-      mallets: { a: mallet(COL.a), b: mallet(COL.b) },
-      seats: { a: null, b: null },        // { id, nick, seen }
-      // stan meczu (liczony u gracza A, u reszty z sieci)
-      p: new THREE.Vector2(0, 0), v: new THREE.Vector2(), m: { a: new THREE.Vector2(0, HL * 0.7), b: new THREE.Vector2(0, -HL * 0.7) },
-      mv: { a: new THREE.Vector2(), b: new THREE.Vector2() }, target: { a: new THREE.Vector2(0, HL * 0.7), b: new THREE.Vector2(0, -HL * 0.7) },
-      sa: 0, sb: 0, ph: 'wait', pt: 0, stAt: 0, show: new THREE.Vector2(),
-    };
+    const t = { root, x, z, puck, scoreTex: st, scoreCanvas: sc, scoreKey: '', mallets: { a: mallet(COL.a), b: mallet(COL.b) } };
     this.world.addBox(x - W / 2 - 0.12, 0, z - L / 2 - 0.1, x + W / 2 + 0.12, TOP + 0.08, z + L / 2 + 0.1);
     this.world.addBox(x - W / 2 - 0.9, 0, z - L / 2 - 1.0, x + W / 2 + 0.9, 2.4, z + L / 2 + 1.0);   // bariera: nikt nie wejdzie na stół ani pod kamerę grających (do miejsc gracz jest teleportowany)
-    this.tables.push(t);
-    this.drawScore(t);
+    this.tb = t;
+    this.drawScore(null);
     return t;
+  }
+
+  // ---------- lobby (osobne mecze na jednym stole) ----------
+  newLobby(id) {
+    return {
+      id, x: this.tb.x, z: this.tb.z,
+      seats: { a: null, b: null },        // { id, nick, seen }
+      p: new THREE.Vector2(0, 0), v: new THREE.Vector2(), m: { a: new THREE.Vector2(0, HL * 0.7), b: new THREE.Vector2(0, -HL * 0.7) },
+      mv: { a: new THREE.Vector2(), b: new THREE.Vector2() }, target: { a: new THREE.Vector2(0, HL * 0.7), b: new THREE.Vector2(0, -HL * 0.7) },
+      sa: 0, sb: 0, ph: 'wait', pt: 0, stAt: 0, show: new THREE.Vector2(), born: performance.now(),
+    };
+  }
+  lobby(id, create) {
+    id = String(id).slice(0, 48);
+    let l = this.lobbies.get(id);
+    if (!l && create) { l = this.newLobby(id); this.lobbies.set(id, l); }
+    return l;
+  }
+  myLobby() { return this.me ? this.lobbies.get(this.me.tb) : null; }
+  // lobby, w których ktoś czeka na przeciwnika (można dołączyć)
+  joinable() { return [...this.lobbies.values()].filter((l) => (!!l.seats.a) !== (!!l.seats.b) && l.id !== this.me?.tb); }
+  createOwn() { if (this.me) return null; const l = this.lobby(`${this.myId()}#${++this.seq}`, true); return this.sit(l, 'a') ? 'a' : null; }
+  join(l) { if (this.me || !l) return null; const side = l.seats.a ? 'b' : 'a'; return this.sit(l, side) ? side : null; }
+  // które lobby widać na stole: moje, a jak nie gram — to, w którym trwa mecz (albo najnowsze)
+  shown() {
+    if (this.me) return this.myLobby();
+    let best = null;
+    for (const l of this.lobbies.values()) {
+      const n = (l.seats.a ? 1 : 0) + (l.seats.b ? 1 : 0);
+      if (!best || n > best.n || (n === best.n && l.born > best.l.born)) best = { l, n };
+    }
+    return best?.l || null;
+  }
+  // gracze z innych lobby niż widoczne — main.js ich ukrywa (każde lobby to jakby osobny stół)
+  hiddenIds() {
+    const sh = this.shown(), out = new Set();
+    for (const l of this.lobbies.values()) if (l !== sh) for (const s of ['a', 'b']) if (l.seats[s]) out.add(l.seats[s].id);
+    return out;
+  }
+  label() {
+    const n = this.lobbies.size, j = this.joinable().length;
+    return j ? `[E] Air hockey (${j} czeka)` : n ? `[E] Air hockey (gier: ${n})` : '[E] Zagraj w air hockey';
   }
 
   // ---------- strony stołu ----------
   standPos(t, side) { return new THREE.Vector3(t.x, 0, t.z + (side === 'a' ? 1 : -1) * (L / 2 + 0.38)); }
   standFacing(side) { return side === 'a' ? Math.PI : 0; }
   myId() { return this.net.myId || 'local'; }
-  promptFor(t, side) {
-    const s = t.seats[side];
-    if (!s) { const o = t.seats[side === 'a' ? 'b' : 'a']; return o ? `[E] Zagraj z: ${o.nick}` : '[E] Zagraj w air hockey'; }
-    return `Gra: ${s.nick}`;
-  }
   // kto liczy fizykę: przy dwóch graczach strona A, przy jednym — ten jeden
   authSide(t) { return t.seats.a ? 'a' : t.seats.b ? 'b' : null; }
 
   sit(t, side) {
     if (this.me || (t.seats[side] && t.seats[side].id !== this.myId())) return false;
     t.seats[side] = { id: this.myId(), nick: this.getNick(), seen: performance.now() };
-    this.me = { tb: t.i, side };
+    this.me = { tb: t.id, side };
     t.target[side].set(0, (side === 'a' ? 1 : -1) * HL * 0.7);
     this.sendSeat(t, side, 1);
     document.exitPointerLock?.();
@@ -131,22 +162,23 @@ export class AirHockey {
   }
   leave() {
     if (!this.me) return;
-    const t = this.tables[this.me.tb], side = this.me.side;
-    t.seats[side] = null;
-    this.sendSeat(t, side, 0);
+    const t = this.myLobby(), side = this.me.side;
+    if (t) { t.seats[side] = null; this.sendSeat(t, side, 0); if (!t.seats.a && !t.seats.b) this.lobbies.delete(t.id); }
     this.me = null;
     document.body.classList.remove('title-mode');
   }
-  sendSeat(t, side, on) { this.net.send?.({ t: 'ah', k: 'seat', tb: t.i, s: side, on, n: this.getNick() }); }
+  sendSeat(t, side, on) { if (!t) return; this.net.send?.({ t: 'ah', k: 'seat', tb: t.id, s: side, on, n: this.getNick() }); }
 
   // ---------- sieć ----------
   onMsg(d) {
-    const t = this.tables[d.tb];
-    if (!t || d.id === this.myId()) return;
+    if (d.id === this.myId() || d.tb == null) return;
+    const t = this.lobby(d.tb, d.k === 'seat' && d.on);
+    if (!t) return;
     if (d.k === 'seat') {
       const side = d.s === 'a' ? 'a' : 'b';
-      if (!d.on) { if (t.seats[side]?.id === d.id) t.seats[side] = null; return; }
-      if (this.me && this.me.tb === t.i && this.me.side === side) {
+      if (!d.on) { if (t.seats[side]?.id === d.id) t.seats[side] = null; if (!t.seats.a && !t.seats.b && this.me?.tb !== t.id) this.lobbies.delete(t.id); return; }
+      for (const o of this.lobbies.values()) if (o !== t) for (const s of ['a', 'b']) if (o.seats[s]?.id === d.id) o.seats[s] = null;   // ktoś przeszedł do innego lobby
+      if (this.me && this.me.tb === t.id && this.me.side === side) {
         if (String(d.id) < String(this.myId())) this.leave(); else return;   // dwóch naraz na jedno miejsce: zostaje mniejsze id
       }
       t.seats[side] = { id: d.id, nick: String(d.n || 'Gracz').slice(0, 16), seen: performance.now() };
@@ -158,37 +190,44 @@ export class AirHockey {
       if (!auth || t.seats[auth]?.id !== d.id || this.isAuth(t)) return;
       const prevV = t.v.clone();
       t.p.set(d.px, d.pz); t.v.set(d.vx, d.vz); t.stAt = performance.now();
-      if (!(this.me && this.me.tb === t.i && this.me.side === 'a')) t.m.a.set(d.ax, d.az);
-      if (!(this.me && this.me.tb === t.i && this.me.side === 'b')) t.m.b.set(d.bx, d.bz);
+      if (!(this.me && this.me.tb === t.id && this.me.side === 'a')) t.m.a.set(d.ax, d.az);
+      if (!(this.me && this.me.tb === t.id && this.me.side === 'b')) t.m.b.set(d.bx, d.bz);
       if (t.ph === 'play' && d.ph === 'play' && prevV.lengthSq() + t.v.lengthSq() > 0.05 && prevV.dot(t.v) < prevV.lengthSq() * 0.6) this.sfx(t, 'hit');
       if (d.sa + d.sb > t.sa + t.sb) this.sfx(t, 'goal');
       t.sa = d.sa; t.sb = d.sb; t.ph = d.ph; t.pt = d.pt;
     }
   }
-  onLeave(id) { for (const t of this.tables) for (const s of ['a', 'b']) if (t.seats[s]?.id === id) t.seats[s] = null; }
-  reset() { for (const t of this.tables) t.seats = { a: null, b: null }; if (this.me) { const m = this.me; this.me = null; this.sit(this.tables[m.tb], m.side); } }
-  isAuth(t) { return !!this.me && this.me.tb === t.i && this.me.side === this.authSide(t); }
+  onLeave(id) { for (const t of this.lobbies.values()) for (const s of ['a', 'b']) if (t.seats[s]?.id === id) t.seats[s] = null; }
+  reset() {   // nowe połączenie (inne id): zostaje tylko moje lobby
+    const m = this.me, mine = this.myLobby();
+    this.lobbies.clear(); this.me = null;
+    if (m && mine) { mine.seats = { a: null, b: null }; this.lobbies.set(mine.id, mine); this.sit(mine, m.side); }
+  }
+  isAuth(t) { return !!this.me && this.me.tb === t.id && this.me.side === this.authSide(t); }
 
   // ---------- klatka ----------
   update(dt, camera) {
     const now = performance.now();
-    for (const t of this.tables) {
+    for (const t of [...this.lobbies.values()]) {
       for (const s of ['a', 'b']) {
         const seat = t.seats[s];
         if (!seat) continue;
         if (seat.id === this.myId()) seat.seen = now;
         else if (now - seat.seen > 5000) t.seats[s] = null;   // ktoś zniknął bez pożegnania
       }
-      if (this.me && this.me.tb === t.i) this.aim(t, camera, dt);
+      const mine = this.me && this.me.tb === t.id;
+      if (!mine && !t.seats.a && !t.seats.b) { this.lobbies.delete(t.id); continue; }   // puste lobby znika
+      if (mine) this.aim(t, camera, dt);
       if (this.isAuth(t)) this.simulate(t, dt);
       else this.follow(t, dt);
-      this.draw(t, dt);
     }
+    this.draw(this.shown(), dt);
     if (this.me && (this.sendT += dt) > 1 / 30) {
       this.sendT = 0;
-      const t = this.tables[this.me.tb], r = (v) => Math.round(v * 1000) / 1000;
-      if (this.isAuth(t)) this.net.send?.({ t: 'ah', k: 'st', tb: t.i, px: r(t.p.x), pz: r(t.p.y), vx: r(t.v.x), vz: r(t.v.y), ax: r(t.m.a.x), az: r(t.m.a.y), bx: r(t.m.b.x), bz: r(t.m.b.y), sa: t.sa, sb: t.sb, ph: t.ph, pt: r(t.pt) });
-      else this.net.send?.({ t: 'ah', k: 'm', tb: t.i, x: r(t.m.b.x), z: r(t.m.b.y) });
+      const t = this.myLobby(), r = (v) => Math.round(v * 1000) / 1000;
+      if (!t) { this.me = null; return; }
+      if (this.isAuth(t)) this.net.send?.({ t: 'ah', k: 'st', tb: t.id, px: r(t.p.x), pz: r(t.p.y), vx: r(t.v.x), vz: r(t.v.y), ax: r(t.m.a.x), az: r(t.m.a.y), bx: r(t.m.b.x), bz: r(t.m.b.y), sa: t.sa, sb: t.sb, ph: t.ph, pt: r(t.pt) });
+      else this.net.send?.({ t: 'ah', k: 'm', tb: t.id, x: r(t.m.b.x), z: r(t.m.b.y) });
     }
   }
 
@@ -264,26 +303,35 @@ export class AirHockey {
     t.show.x += (px - t.show.x) * Math.min(1, dt * 20); t.show.y += (pz - t.show.y) * Math.min(1, dt * 20);
   }
 
-  draw(t, dt) {
-    const p = this.isAuth(t) ? t.p : t.show;
-    t.puck.position.set(p.x, TOP + 0.011, p.y);
-    t.puck.visible = Math.abs(p.y) < HL + PR * 2 && t.ph !== 'wait';   // (solo też widać)
+  // rysuje na fizycznym stole stan wybranego lobby (l = null → pusty stół)
+  draw(l, dt) {
+    const T = this.tb;
+    if (!T) return;
+    if (l !== this.drawn) {   // inne lobby na stole: łopatki od razu na miejsce
+      this.drawn = l;
+      if (l) for (const s of ['a', 'b']) T.mallets[s].position.set(l.m[s].x, TOP, l.m[s].y);
+    }
+    if (!l) { T.puck.visible = false; T.mallets.a.visible = T.mallets.b.visible = false; this.drawScore(null); return; }
+    const p = this.isAuth(l) ? l.p : l.show;
+    T.puck.position.set(p.x, TOP + 0.011, p.y);
+    T.puck.visible = Math.abs(p.y) < HL + PR * 2 && l.ph !== 'wait';   // (solo też widać)
     for (const s of ['a', 'b']) {
-      const g = t.mallets[s], m = t.m[s];
+      const g = T.mallets[s], m = l.m[s];
       g.position.x += (m.x - g.position.x) * Math.min(1, dt * 30);
       g.position.z += (m.y - g.position.z) * Math.min(1, dt * 30);
-      g.visible = !!t.seats[s];
+      g.visible = !!l.seats[s];
     }
-    this.drawScore(t);
+    this.drawScore(l);
   }
-  drawScore(t) {
-    const na = t.seats.a?.nick || '—', nb = t.seats.b?.nick || '—';
-    let mid = `${t.sa} : ${t.sb}`;
-    if (t.ph === 'wait') mid = 'WOLNY STÓŁ';
-    else if (t.ph === 'solo') mid = 'CZEKAM NA GRACZA';
-    else if (t.ph === 'count') mid = String(Math.max(1, Math.ceil(t.pt)));
-    else if (t.ph === 'goal') mid = `GOL! ${t.sa}:${t.sb}`;
-    else if (t.ph === 'win') mid = `WYGRYWA ${t.sa > t.sb ? na : nb}!`;
+  drawScore(l) {
+    const t = this.tb;
+    const na = l?.seats.a?.nick || '—', nb = l?.seats.b?.nick || '—';
+    let mid = l ? `${l.sa} : ${l.sb}` : 'WOLNY STÓŁ';
+    if (!l || l.ph === 'wait') mid = 'WOLNY STÓŁ';
+    else if (l.ph === 'solo') mid = 'CZEKAM NA GRACZA';
+    else if (l.ph === 'count') mid = String(Math.max(1, Math.ceil(l.pt)));
+    else if (l.ph === 'goal') mid = `GOL! ${l.sa}:${l.sb}`;
+    else if (l.ph === 'win') mid = `WYGRYWA ${l.sa > l.sb ? na : nb}!`;
     const key = na + '|' + nb + '|' + mid;
     if (key === t.scoreKey) return;
     t.scoreKey = key;
@@ -300,7 +348,7 @@ export class AirHockey {
 
   // kamera gracza: za własną bramką, nad stołem
   camera(camera) {
-    const t = this.tables[this.me.tb], sg = this.me.side === 'a' ? 1 : -1;
+    const t = this.tb, sg = this.me.side === 'a' ? 1 : -1;
     // wyżej i trochę dalej za własną bramką: cały blat z bandami i bramką przeciwnika w kadrze, tablica wyników u góry
     camera.position.set(t.x, TOP + 2.05, t.z + sg * (L / 2 + 1.05));
     camera.lookAt(t.x, TOP - 0.05, t.z - sg * 0.1);
@@ -308,6 +356,7 @@ export class AirHockey {
 
   // krótkie dźwięki (WebAudio), tylko gdy kamera blisko stołu
   sfx(t, kind) {
+    if (t !== this.shown()) return;   // dźwięk tylko z lobby, które widać
     if (this.mute || (this.ear && Math.hypot(this.ear.x - t.x, this.ear.z - t.z) > 9)) return;   // ear = pozycja gracza (main.js)
     try {
       const ctx = this.ctx || (this.ctx = new (window.AudioContext || window.webkitAudioContext)());

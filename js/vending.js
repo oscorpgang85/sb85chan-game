@@ -170,8 +170,10 @@ export class VendingMachine {
 
   camera(camera) {
     const p = this.root.position;
-    camera.position.set(p.x - 0.03, 1.02, p.z + D / 2 + 1.8);
-    camera.lookAt(p.x - 0.03, 0.9, p.z);
+    // wąski ekran (telefon w pionie): kamera dalej, żeby zmieścił się cały automat razem z klawiaturą
+    const asp = camera.aspect / (camera.zoom || 1), back = 1.8 * Math.max(1, Math.min(1.6, 0.85 / asp));
+    camera.position.set(p.x + 0.02, 1.02, p.z + D / 2 + back);
+    camera.lookAt(p.x + 0.02, 0.95, p.z);
   }
 
   click() {

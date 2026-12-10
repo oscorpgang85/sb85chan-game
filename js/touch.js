@@ -15,10 +15,10 @@ export class TouchControls {
     ui.id = 'touch-ui';
     ui.innerHTML = `
       <div class="t-stick"><div class="t-knob"></div></div>
-      <button class="t-btn t-jump">Skok</button>
-      <button class="t-btn t-crouch">Kuc</button>
-      <button class="t-btn t-attack">Cios</button>
-      <button class="t-btn t-use">E</button>`;
+      <button class="t-btn t-jump"><i>⤒</i>Skok</button>
+      <button class="t-btn t-crouch"><i>⤓</i>Kucnij</button>
+      <button class="t-btn t-attack"><i>👊</i>Cios</button>
+      <button class="t-btn t-use"><i>👆</i>Użyj</button>`;
     document.body.appendChild(ui);
     const stick = ui.querySelector('.t-stick'), knob = ui.querySelector('.t-knob');
     this.useBtn = ui.querySelector('.t-use');
