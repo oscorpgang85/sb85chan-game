@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Magic Beach Motel — SERWER</title>
+<style>
+  @font-face { font-family: "Comic Sans MS"; font-weight: 700; src: local("Comic Sans MS Bold"), local("ComicSansMS-Bold"), url(assets/fonts/ComicNeue-Bold.woff2) format("woff2"); }
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #101a40; color: #fff; font: 700 20px "Comic Sans MS", "Comic Sans", cursive; text-align: center; }
+  .box { border: 4px solid #000; border-radius: 22px 10px 24px 12px / 12px 22px 10px 23px; background: rgba(0,0,0,.35); padding: 24px 28px; box-shadow: 4px 4px 0 #000; max-width: 640px; }
+  h1 { margin: 0 0 12px; color: #ffd23a; text-shadow: 3px 3px 0 #000; }
+  #st { color: #5fe07a; margin: 12px 0; }
+  p { font-size: 16px; opacity: .85; }
+</style>
+</head>
+<body>
+  <div class="box">
+    <h1>MAGIC BEACH MOTEL — SERWER</h1>
+    <div id="st">Uruchamianie...</div>
+    <p>Nie zamykaj tej karty — dopóki jest otwarta, wszyscy gracze grają na jednym serwerze.<br>Najlepiej w osobnym oknie, nie zminimalizowanym. Komputer nie może iść w uśpienie.</p>
+  </div>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script type="module" src="js/hostserver.js?v=2612110032"></script>
+</body>
+</html>

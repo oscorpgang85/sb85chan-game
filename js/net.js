@@ -5,10 +5,10 @@
 // Wersja sieci w nazwie lobby: stara gra (sb85 chan) i stare wersje z cache miały „dom-gra-lobby-” i jako host
 // nie przekazywały komunikatów air hockeya — gracze widzieli się nawzajem, ale stół u każdego był pusty.
 // Przy zmianach, których stara wersja nie zrozumie, podbij numer (v2 → v3).
-const PREFIX = 'magic-beach-motel-v3-';   // v3: serwery po MAX graczy (przy 100+ osobach jeden host w przeglądarce się dławił)
+export const PREFIX = 'magic-beach-motel-v3-';   // v3: serwery po MAX graczy (przy 100+ osobach jeden host w przeglądarce się dławił)
 export const MAX_PLAYERS = 16;   // na jednym serwerze (host + 15); kolejni trafiają na serwer 2, 3, ...
 const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // bez 0/O i 1/I, żeby kod łatwo przepisać
-const JOIN_TIMEOUT = 15000;
+const JOIN_TIMEOUT = 8000;   // host nie odpowiada (np. ma grę w tle na telefonie) → szybciej na inny serwer
 
 // handlers: { onHosted(code), onJoined(code), onState(msg), onLeave(id), onPeerJoined(id), onClosed(reason), onStatus(text) }
 export class Net {
@@ -35,6 +35,8 @@ export class Net {
     this.h.onStatus('Tworzenie lobby...');
     const peer = this.peer = new window.Peer(PREFIX + code);
     peer.on('open', () => this.h.onHosted(code));
+    clearInterval(this.hbTimer);
+    this.hbTimer = setInterval(() => { for (const c of this.conns.values()) if (c.open) try { c.send({ t: 'hb' }); } catch { /* */ } }, 2000);   // sygnał życia hosta
     peer.on('call', (c) => this.h.onCall?.(c));   // czat głosowy (voice.js)
     peer.on('connection', (conn) => {
       conn.on('open', () => {
@@ -67,7 +69,12 @@ export class Net {
     peer.on('open', (id) => {
       this.myId = id;
       const conn = this.conn = peer.connect(PREFIX + code, { reliable: true, serialization: 'json' });
-      conn.on('open', () => { clearTimeout(this.timer); this.h.onJoined(code); });
+      conn.on('open', () => {
+        clearTimeout(this.timer); this.lastHost = performance.now(); this.h.onJoined(code);
+        // host/serwer milczy > 7 s (zamknięta karta — WebRTC zauważa to dopiero po ~30 s) → łączymy się od nowa
+        clearInterval(this.hbTimer);
+        this.hbTimer = setInterval(() => { if (this.conn === conn && performance.now() - this.lastHost > 7000) { clearInterval(this.hbTimer); this.fail('Połączenie z lobby zerwane.'); } }, 1000);
+      });
       conn.on('data', (d) => this.fromHost(d));
       conn.on('close', () => { if (this.conn === conn) this.fail('Host zamknął lobby.'); });
       conn.on('error', () => { if (this.conn === conn) this.fail('Połączenie z lobby zerwane.'); });
@@ -109,8 +116,8 @@ export class Net {
   }
 
   // czat: wiadomość do wszystkich (host rozsyła dalej, jak stany)
-  sendChat(text) {
-    const d = { t: 'c', m: String(text).slice(0, 120) };
+  sendChat(text, nick) {
+    const d = { t: 'c', m: String(text).slice(0, 120), n: String(nick || '').slice(0, 16) };
     if (this.role === 'host') { d.id = 'host'; for (const c of this.conns.values()) if (c.open) c.send(d); }
     else if (this.role === 'client' && this.conn?.open) this.conn.send(d);
   }
@@ -122,7 +129,10 @@ export class Net {
   }
 
   fromHost(d) {
+    this.lastHost = performance.now();
     if (!d) return;
+    if (d.t === 'hb') return;   // sygnał życia serwera
+    if (d.t === 'b') { for (const s of d.s || []) if (s && s.id !== this.myId) this.h.onState(s); return; }   // paczka stanów ze stałego serwera
     if (d.t === 's' && d.id !== this.myId) this.h.onState(d);
     else if (d.t === 'c' && d.id !== this.myId) this.h.onChat?.(d);
     else if (d.t === 'ah' && d.id !== this.myId) this.h.onAh?.(d);
@@ -141,7 +151,7 @@ export class Net {
 
   // silent = bez komunikatu (np. przed nowym lobby)
   leave(silent = false) {
-    clearTimeout(this.timer);
+    clearTimeout(this.timer); clearInterval(this.hbTimer);
     const was = this.role;
     for (const c of this.conns.values()) c.close();
     this.conns.clear();
