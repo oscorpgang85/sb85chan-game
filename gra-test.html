@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Magic Beach Motel</title>
+<style>
+  /* Comic Sans na każdym urządzeniu: Windows/Mac mają własny, telefony (Android/iPhone) dostają Comic Neue (z polskimi znakami).
+     Nazwa „Comic Sans MS” jest podmieniona, więc to samo działa w CSS i w napisach rysowanych na canvasie. */
+  @font-face { font-family: "Comic Sans MS"; font-weight: 400; font-display: swap; src: local("Comic Sans MS"), local("ComicSansMS"), url(assets/fonts/ComicNeue-Regular.woff2) format("woff2"); }
+  @font-face { font-family: "Comic Sans MS"; font-weight: 700; font-display: swap; src: local("Comic Sans MS Bold"), local("ComicSansMS-Bold"), url(assets/fonts/ComicNeue-Bold.woff2) format("woff2"); }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: "Comic Sans MS", "Comic Sans", cursive; }
+  canvas#game { position: fixed; inset: 0; width: 100vw; height: 100vh; image-rendering: pixelated; image-rendering: crisp-edges; display: block; touch-action: none; }
+  #room {
+    position: fixed; top: 18px; left: 50%; transform: translateX(-50%); color: #fff; font-size: 26px; font-weight: bold;
+    text-shadow: 3px 3px 0 #000, -1px -1px 0 #000; letter-spacing: 1px; opacity: 0; transition: opacity .4s; pointer-events: none;
+  }
+  #players { position: fixed; top: 12px; right: 18px; color: #fff; font-size: 17px; font-weight: bold; pointer-events: none; }
+  #help { position: fixed; bottom: 10px; left: 12px; color: #fff; font-size: 14px; pointer-events: none; }
+  #vol {
+    position: fixed; top: 10px; left: 12px; z-index: 6; color: #fff; font-size: 14px; font-weight: bold; display: flex; align-items: center; gap: 6px;
+  }
+  #vol input { width: 90px; accent-color: #7ff; }
+  #vol-icon { cursor: pointer; }
+  #prompt {
+    position: fixed; bottom: 30px; right: 30px; color: #000; font: bold 15px "Comic Sans MS", "Comic Sans", cursive; display: none; cursor: pointer;
+    background: rgba(0,0,0,.3); color: #fff; -webkit-text-stroke: 2px #000; paint-order: stroke fill; border: 3px solid rgba(0,0,0,.75); border-radius: 14px 6px 16px 8px / 8px 14px 6px 15px; padding: 6px 14px; filter: url(#bb-rys-panel);
+  }
+  /* start: czarny ekran, „NICK” Comic Sansem, Enter = do gry */
+  /* stałe okienko czatu po lewej: półprzezroczyste, dyskretne (ciemne szkło, cienka czarna „krzywa” ramka, białe napisy z obrysem) */
+  #chat-panel { position: fixed; left: 12px; bottom: 14px; width: min(300px, 60vw); z-index: 20; font-family: "Comic Sans MS", "Comic Sans", cursive;
+    background: rgba(0,0,0,.28); border: 3px solid rgba(0,0,0,.75); border-radius: 14px 6px 16px 8px / 8px 14px 6px 15px; overflow: hidden; filter: url(#bb-rys-panel); }
+  #chat-head { display: flex; align-items: center; justify-content: space-between; padding: 3px 10px; background: rgba(0,0,0,.25); border-bottom: 2px solid rgba(0,0,0,.6); cursor: pointer; }
+  #chat-head .t { font-weight: bold; font-size: 15px; color: #fff; letter-spacing: 2px; -webkit-text-stroke: 3px #000; paint-order: stroke fill; opacity: .9; }
+  #chat-open { font: bold 12px "Comic Sans MS", "Comic Sans", cursive; color: #fff; background: rgba(0,0,0,.35); border: 2px solid rgba(0,0,0,.8); border-radius: 10px 5px 12px 6px / 6px 10px 5px 11px; padding: 2px 10px; cursor: pointer; -webkit-text-stroke: 2px #000; paint-order: stroke fill; }
+  #chat-open:hover { background: rgba(0,0,0,.6); transform: rotate(-3deg); }
+  #chat-log { max-height: 128px; overflow-y: auto; padding: 5px 10px; font-size: 14px; line-height: 1.3; color: #fff; text-shadow: 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000; scrollbar-width: thin; }
+  #chat-log:empty::before { content: 'Jeszcze cicho… napisz coś!'; opacity: .55; }
+  #chat-log b { color: #ddd; }
+  #chat-box { display: none; padding: 5px; border-top: 2px solid rgba(0,0,0,.6); }
+  #chat-box input { font: bold 15px "Comic Sans MS", "Comic Sans", cursive; width: 100%; box-sizing: border-box; padding: 4px 8px; background: rgba(0,0,0,.45); color: #fff; border: 2px solid rgba(0,0,0,.8); border-radius: 10px 5px 12px 6px / 6px 10px 5px 11px; outline: none; }
+  #chat-box input::placeholder { color: #bbb; font-weight: normal; }
+  #vape-pink { position: fixed; inset: 0; pointer-events: none; opacity: 0; z-index: 2; mix-blend-mode: screen;
+    background: radial-gradient(ellipse at center, rgba(255,120,200,.35) 0%, rgba(255,80,190,.55) 60%, rgba(220,40,170,.8) 100%); }
+  #nick-box { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: #000;
+    font-family: "Comic Sans MS", "Comic Sans", cursive; }
+  #nick-box .t { font-size: 64px; font-weight: bold; color: #ffd23a; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
+  #nick-box input { font: bold 30px "Comic Sans MS", "Comic Sans", cursive; width: min(360px, 80vw); padding: 8px 14px; text-align: center;
+    background: #000; color: #ffd23a; border: 3px solid #ffd23a; border-radius: 10px; outline: none; }
+  #nick-box #play-btn { font: bold 36px "Comic Sans MS", "Comic Sans", cursive; color: #000; background: #ffd23a; border: 4px solid #000; border-radius: 14px;
+    padding: 6px 44px; cursor: pointer; margin-top: 6px; box-shadow: 4px 4px 0 #000; letter-spacing: 2px; transition: transform .1s; }
+  #nick-box #play-btn:hover { transform: scale(1.06) rotate(-2deg); background: #fff; }
+  #nick-box #play-btn:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 #000; }
+  /* menu przy stole air hockeya: nowa gra / dołącz */
+  #ah-menu { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 70; display: none; flex-direction: column; gap: 8px; align-items: stretch;
+    padding: 12px 16px 14px; background: rgba(0,0,0,.45); border: 3px solid #000; border-radius: 14px 6px 16px 8px / 8px 14px 6px 15px; min-width: min(260px, 80vw); }
+  #ah-menu .t { text-align: center; font: bold 26px "Comic Sans MS", "Comic Sans", cursive; color: #ffd23a; -webkit-text-stroke: 1px #000; text-shadow: 2px 2px 0 #000; }
+  #ah-menu button { font: bold 18px "Comic Sans MS", "Comic Sans", cursive; padding: 8px 14px; color: #000; background: rgba(255,255,255,.92); border: 3px solid #000;
+    border-radius: 12px 6px 14px 7px / 7px 12px 6px 13px; box-shadow: 3px 3px 0 rgba(0,0,0,.6); cursor: pointer; }
+  #ah-menu button:first-of-type { background: #ffd23a; }
+  #ah-menu button:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 rgba(0,0,0,.6); }
+  #vm-pad { display: none; position: fixed; left: calc(12px + env(safe-area-inset-left)); bottom: calc(20px + env(safe-area-inset-bottom)); z-index: 12;
+    grid-template-columns: repeat(3, 50px); gap: 6px; touch-action: none; }
+  body.touch.in-vm #vm-pad { display: grid; }
+  #fs-btn { position: fixed; top: calc(62px + env(safe-area-inset-top)); left: calc(8px + env(safe-area-inset-left)); z-index: 30;
+    font: bold 11px "Comic Sans MS", "Comic Sans", cursive; color: #000; background: rgba(255,255,255,.9); border: 3px solid #000; padding: 2px 6px;
+    border-radius: 10px 5px 11px 6px / 6px 10px 5px 11px; box-shadow: 2px 2px 0 rgba(0,0,0,.6); }
+  #fs-btn:active { transform: translate(2px, 2px); box-shadow: none; }
+  /* przycisk czatu głosowego: PC prawy górny róg, telefon obok „Pełny ekran” */
+  #mic-btn { position: fixed; top: calc(34px + env(safe-area-inset-top)); left: calc(8px + env(safe-area-inset-left)); z-index: 30; cursor: pointer;
+    font: bold 14px "Comic Sans MS", "Comic Sans", cursive; color: #000; background: rgba(255,255,255,.9); border: 3px solid #000; padding: 3px 10px;
+    border-radius: 10px 5px 11px 6px / 6px 10px 5px 11px; box-shadow: 2px 2px 0 rgba(0,0,0,.6); }
+  #mic-btn.on { background: #5fe07a; }
+  #mic-btn:active { transform: translate(2px, 2px); box-shadow: none; }
+  body.touch #mic-btn { top: calc(30px + env(safe-area-inset-top)); font-size: 11px; padding: 2px 6px; }
+  body:not(.touch) #mic-btn::after { content: " [V]"; font-size: 11px; }
+  #nick-box ~ #mic-btn { display: none; }
+  body.in-ui #fs-btn { display: none; }
+  body.touch.in-vm #prompt { top: calc(40px + env(safe-area-inset-top)); bottom: auto !important; }
+  #vm-pad button { height: 46px; font: bold 20px "Comic Sans MS", "Comic Sans", cursive; color: #000; background: rgba(255,255,255,.9); border: 3px solid #000;
+    border-radius: 10px 5px 11px 6px / 6px 10px 5px 11px; box-shadow: 2px 2px 0 rgba(0,0,0,.6); padding: 0; }
+  #vm-pad button.c { background: #ff6a6a; } #vm-pad button.ok { background: #5fe07a; font-size: 16px; }
+  #vm-pad button:active { transform: translate(2px, 2px); box-shadow: none; }
+  /* ---------- telefon (body.touch): większe, czytelne przyciski w stylu gry, nic nie nachodzi na siebie ---------- */
+  body.touch #help { display: none; }
+  body.touch #vol { top: 6px; left: 8px; font-size: 12px; gap: 4px; }
+  body.touch #vol input { width: 64px; }
+  body.touch #prompt { bottom: calc(118px + env(safe-area-inset-bottom)); right: auto; left: 50%; transform: translateX(-50%); top: auto; font-size: 14px; padding: 5px 12px; white-space: nowrap; }
+  #touch-ui { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+  #touch-ui > * { pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .t-stick { position: absolute; left: calc(18px + env(safe-area-inset-left)); bottom: calc(22px + env(safe-area-inset-bottom)); width: 124px; height: 124px; border-radius: 50%;
+    background: rgba(0,0,0,.22); border: 3px solid rgba(0,0,0,.7); }
+  .t-knob { position: absolute; left: 37px; top: 37px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255,255,255,.85); border: 3px solid #000; }
+  .t-btn { position: absolute; width: 66px; height: 66px; border-radius: 16px 7px 18px 9px / 9px 16px 7px 17px; border: 3px solid #000; background: rgba(255,255,255,.88); color: #000;
+    font: bold 13px "Comic Sans MS", "Comic Sans", cursive; line-height: 1.05; box-shadow: 3px 3px 0 rgba(0,0,0,.6); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
+  .t-btn i { font-style: normal; font-size: 22px; line-height: 1; }
+  .t-btn.on { background: #ffd23a; transform: translate(2px, 2px); box-shadow: 1px 1px 0 rgba(0,0,0,.6); }
+  .t-jump { right: calc(18px + env(safe-area-inset-right)); bottom: calc(26px + env(safe-area-inset-bottom)); width: 78px; height: 78px; font-size: 14px; }
+  .t-crouch { right: calc(106px + env(safe-area-inset-right)); bottom: calc(18px + env(safe-area-inset-bottom)); }
+  .t-attack { right: calc(100px + env(safe-area-inset-right)); bottom: calc(96px + env(safe-area-inset-bottom)); }
+  .t-use { right: calc(22px + env(safe-area-inset-right)); bottom: calc(116px + env(safe-area-inset-bottom)); width: 72px; height: 72px; background: #ffd23a; display: none; }
+  .t-vape { right: calc(180px + env(safe-area-inset-right)); bottom: calc(26px + env(safe-area-inset-bottom)); background: #ffb0e6; display: none; }
+  .t-chat { display: none; }   /* (czat ma własne okienko po lewej) */
+  /* czat na telefonie: zwinięty do samego nagłówka, rozwija się po dotknięciu */
+  body.touch #chat-panel { bottom: auto; top: 128px; left: 8px; width: min(230px, 58vw); font-size: 12px; }
+  @media (orientation: landscape) { body.touch #chat-panel { top: calc(76px + env(safe-area-inset-top)); left: auto; right: calc(8px + env(safe-area-inset-right)); width: min(220px, 30vw); } }
+  body.touch #chat-head { padding: 2px 8px; }
+  body.touch #chat-head .t { font-size: 13px; }
+  body.touch #chat-open { font-size: 11px; padding: 1px 8px; }
+  body.touch #chat-log { max-height: 78px; font-size: 12px; padding: 3px 8px; }
+  body.touch #chat-panel.collapsed #chat-log, body.touch #chat-panel.collapsed #chat-box { display: none !important; }
+  body.touch #chat-box input { font-size: 16px; }   /* 16 px = iPhone nie przybliża strony przy pisaniu */
+  /* przy automacie / stole: schowaj joystick i akcje, zostaje E (odejdź) */
+  body.touch.in-ui .t-stick, body.touch.in-ui .t-jump, body.touch.in-ui .t-crouch, body.touch.in-ui .t-attack, body.touch.in-ui .t-vape, body.touch.in-ui #chat-panel { display: none; }
+  body.touch.in-ui #prompt { bottom: calc(30px + env(safe-area-inset-bottom)); }
+  body.touch.in-ui .t-use { bottom: calc(26px + env(safe-area-inset-bottom)); right: calc(18px + env(safe-area-inset-right)); }
+  /* ekran nicku na telefonie */
+  body.touch #nick-box .t { font-size: 48px; }
+  body.touch #nick-box input { font-size: 22px; width: min(300px, 78vw); }
+  body.touch #nick-box #play-btn { font-size: 30px; padding: 6px 36px; }
+  #nick-box { z-index: 60; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="vape-pink"></div>
+<div id="prompt">[E] Sprawdź</div>
+<div id="vol"><span id="vol-icon">Muzyka</span><input id="vol-range" type="range" min="0" max="100" value="100" title="Głośność muzyki" aria-label="Głośność muzyki"><span id="vol-val">100%</span></div>
+<div id="chat-panel">
+  <div id="chat-head"><span class="t">CHAT</span><button id="chat-open" type="button">Napisz</button></div>
+  <div id="chat-log"></div>
+  <div id="chat-box"><input maxlength="120" placeholder="Napisz i wciśnij Enter" aria-label="Czat"></div>
+</div>
+<div id="nick-box" style="inset:0">
+  <div class="t">NICK</div>
+  <input maxlength="16" autofocus aria-label="Nick">
+  <button id="play-btn" type="button">PLAY</button>
+</div>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script type="module" src="js/main.js?v=2612110001"></script>
+</body>
+</html>
