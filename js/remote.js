@@ -1,7 +1,7 @@
 // Inni gracze z lobby: model postaci (skin z wiadomości), płynne dociąganie pozycji i obrotu,
 // animacje te same co u własnej postaci (animate dostaje „udawanego gracza” z przesłanym stanem).
 import * as THREE from 'three';
-import { createCharacter } from './character.js?v=2612102342';
+import { createCharacter } from './character.js?v=2612102349';
 
 export function setNick(r, nick) {
   r.nick = nick;

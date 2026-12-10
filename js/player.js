@@ -3,7 +3,7 @@
 // ciosy (pięść-pięść-kopniak), kopnięcie z wyskoku, szczupak + ślizg na brzuchu + przewrót, wślizg,
 // podcięcie (breakdance), odbicie od ściany z oszołomieniem. Wzór: film "super mario 64 all moves".
 import * as THREE from 'three';
-import { STEP, AIR_STEP } from './world.js?v=2612102342';
+import { STEP, AIR_STEP } from './world.js?v=2612102349';
 
 const R = 0.32;          // promień gracza
 const H = 1.4;           // wysokość gracza

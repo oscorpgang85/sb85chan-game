@@ -1,28 +1,28 @@
 // Magic Beach Motel — samodzielna strona z gry „Dom” (prośba #143): sam motel z basenem, pokój 207 tylko oknem,
 // telewizor z filmem, multiplayer po nicku. Moduły skopiowane z game/js (bez zmian poza models.js i worlds/motel.js).
 import * as THREE from 'three';
-import { World } from './world.js?v=2612102342';
-import { createCharacter } from './character.js?v=2612102342';
-import { Player } from './player.js?v=2612102342';
-import { GameCamera } from './camera.js?v=2612102342';
-import { Input } from './input.js?v=2612102342';
-import { TouchControls } from './touch.js?v=2612102342';
-import { buildMotelWorld } from './worlds/motel.js?v=2612102342';
-import { Music } from './music.js?v=2612102342';
-import { Dust } from './dust.js?v=2612102342';
-import { Net } from './net.js?v=2612102342';
-import { RemotePlayers } from './remote.js?v=2612102342';
-import { Footsteps } from './footsteps.js?v=2612102342';
-import { SplashFX } from './splash.js?v=2612102342';
-import { bbUi } from './bbui.js?v=2612102342';
-import { Smoke } from './bong.js?v=2612102342';
-import { ITEMS } from './items.js?v=2612102342';
-import { setNick } from './remote.js?v=2612102342';
-import { AirHockey } from './airhockey.js?v=2612102342';
-import { Voice } from './voice.js?v=2612102342';
-import { VendingMachine } from './vending.js?v=2612102342';
-import { Inventory } from './inventory.js?v=2612102342';
-import { SnackEater, SNACKS, holdInHand } from './snacks.js?v=2612102342';
+import { World } from './world.js?v=2612102349';
+import { createCharacter } from './character.js?v=2612102349';
+import { Player } from './player.js?v=2612102349';
+import { GameCamera } from './camera.js?v=2612102349';
+import { Input } from './input.js?v=2612102349';
+import { TouchControls } from './touch.js?v=2612102349';
+import { buildMotelWorld } from './worlds/motel.js?v=2612102349';
+import { Music } from './music.js?v=2612102349';
+import { Dust } from './dust.js?v=2612102349';
+import { Net } from './net.js?v=2612102349';
+import { RemotePlayers } from './remote.js?v=2612102349';
+import { Footsteps } from './footsteps.js?v=2612102349';
+import { SplashFX } from './splash.js?v=2612102349';
+import { bbUi } from './bbui.js?v=2612102349';
+import { Smoke } from './bong.js?v=2612102349';
+import { ITEMS } from './items.js?v=2612102349';
+import { setNick } from './remote.js?v=2612102349';
+import { AirHockey } from './airhockey.js?v=2612102349';
+import { Voice } from './voice.js?v=2612102349';
+import { VendingMachine } from './vending.js?v=2612102349';
+import { Inventory } from './inventory.js?v=2612102349';
+import { SnackEater, SNACKS, holdInHand } from './snacks.js?v=2612102349';
 
 // czcionka (Comic Sans / Comic Neue na telefonie) musi być gotowa, zanim gra narysuje napisy na canvasie (nicki, tablice, podpowiedzi)
 try { await Promise.race([Promise.all(['400 20px "Comic Sans MS"', '700 20px "Comic Sans MS"'].map((f) => document.fonts.load(f))), new Promise((r) => setTimeout(r, 2500))]); } catch { /* bez czekania */ }
@@ -267,10 +267,17 @@ function setTv(on, pos) {
 const sendTv = (on) => net.send({ t: 'tv', on: on ? 1 : 0, pos: Math.round(video.currentTime * 10) / 10, at: Date.now() });
 tvIt.action = () => { const on = video.paused; setTv(on); sendTv(on); };
 let tvSyncT = 0;
+// postać w ukrytym pokoju 207 (osobne miejsce na mapie, wchodzi się oknem)
+const inRoom207 = () => Math.hypot(player.pos.x - R.x, player.pos.z - (R.z - 2)) < 9;
 function updateTv(dt) {
-  // dźwięk telewizora słychać też na zewnątrz pokoju: głośniej im bliżej (z basenu ledwo, pod oknem wyraźnie)
-  const d = Math.hypot(player.pos.x - tvScreen.position.x, player.pos.y - tvScreen.position.y, player.pos.z - tvScreen.position.z);
-  const k = Math.pow(Math.max(0, Math.min(1, 1 - (d - 2) / 16)), 1.7);
+  // w pokoju 207: pełna głośność TV (muzyka gry wyciszona — patrz pętla). Na podwórku TV słychać przez okno ukrytego pokoju:
+  // przy basenie cicho, im bliżej okna, tym głośniej
+  let k = 0;
+  if (inRoom207()) k = 1;
+  else if (motel.inMotelArea(player.pos)) {
+    const w = motel.win, d = Math.hypot(player.pos.x - w.x, player.pos.y - (w.y0 + w.y1) / 2, player.pos.z - w.z);
+    k = 0.1 + 0.7 * Math.pow(Math.max(0, Math.min(1, 1 - (d - 1.5) / 24)), 2);   // (cicho w całym podwórku, głośniej pod oknem)
+  }
   video.volume = Math.max(0, Math.min(1, k * (music.maxVolume > 0 ? music.userVolume : 0)));
   if (!video.paused && (tvSyncT += dt) > 6) { tvSyncT = 0; sendTv(true); }
 }
@@ -643,10 +650,10 @@ function frame() {
   updateEating(dt);
   updateTv(dt);
   updateHand(); updateCarry();
-  music.want('motel', motel.inMotelArea(player.pos));
-  music.want('vape', vapeMusic > 0);
+  const room = inRoom207();   // w pokoju z telewizorem gra tylko TV (muzyka gry cichnie, wraca po wyjściu)
+  music.want('motel', !room && motel.inMotelArea(player.pos));
+  music.want('vape', !room && vapeMusic > 0);
   music.update(dt);
-  video.volume = Math.max(0, 1 - player.pos.distanceTo(tvScreen.position) / 8) * music.userVolume;
   motel.sky.position.copy(camera.position);
   ah.update(dt, camera);
   vm.update(dt, camera);
@@ -688,4 +695,4 @@ function frame() {
 }
 frame();
 bbUi();   // GUI w stylu gry: Comic Sans, żółte napisy z czarnym obrysem
-window.__motel = { player, world, motel, net, remotes, teleport, video, tvIt, outIt, camera, gcam, renderer, scene, ah, vm, inv, eater };   // do testów z konsoli
+window.__motel = { player, world, motel, net, remotes, teleport, video, music, tvIt, outIt, camera, gcam, renderer, scene, ah, vm, inv, eater };   // do testów z konsoli
