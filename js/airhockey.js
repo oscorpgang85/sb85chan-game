@@ -108,7 +108,7 @@ export class AirHockey {
       seats: { a: null, b: null },        // { id, nick, seen }
       p: new THREE.Vector2(0, 0), v: new THREE.Vector2(), m: { a: new THREE.Vector2(0, HL * 0.7), b: new THREE.Vector2(0, -HL * 0.7) },
       mv: { a: new THREE.Vector2(), b: new THREE.Vector2() }, target: { a: new THREE.Vector2(0, HL * 0.7), b: new THREE.Vector2(0, -HL * 0.7) },
-      sa: 0, sb: 0, ph: 'wait', pt: 0, stAt: 0, show: new THREE.Vector2(), born: performance.now(),
+      sa: 0, sb: 0, ph: 'wait', pt: 0, stAt: 0, show: new THREE.Vector2(), born: performance.now(), own: null, hs: 0,
     };
   }
   lobby(id, create) {
@@ -202,19 +202,27 @@ export class AirHockey {
         if (String(d.id) < String(this.myId())) this.leave(); else return;   // dwóch naraz na jedno miejsce: zostaje mniejsze id
       }
       t.seats[side] = { id: d.id, nick: String(d.n || 'Gracz').slice(0, 16), seen: performance.now() };
-    } else if (d.k === 'm') {
+    } else if (d.k === 'm') {   // łopatka gracza, który nie liczy fizyki
       const side = t.seats.a?.id === d.id ? 'a' : t.seats.b?.id === d.id ? 'b' : null;
-      if (side && side !== this.authSide(t)) t.target[side].set(+d.x || 0, +d.z || 0);
-    } else if (d.k === 'st') {
-      const auth = this.authSide(t);
-      if (!auth || t.seats[auth]?.id !== d.id || this.isAuth(t)) return;
+      if (side && !this.mineSide(t, side)) t.target[side].set(+d.x || 0, +d.z || 0);
+    } else if (d.k === 'st') {   // stan od gracza, który teraz liczy krążek
+      const own = d.own === 'b' ? 'b' : 'a', hs = +d.hs || 0;
+      if (t.seats.a?.id !== d.id && t.seats.b?.id !== d.id) return;   // stan wysyła tylko gracz z tego lobby (przy przekazaniu: poprzedni właściciel)
+      // kto ma krążek: wyższy licznik przekazań wygrywa; przy remisie wygrywa strona A (obaj liczą to samo)
+      if (hs < t.hs || (hs === t.hs && own !== this.ownerOf(t) && own !== 'a')) return;
+      const wasMine = this.isAuth(t);
+      t.hs = hs; t.own = own;
+      for (const sd of ['a', 'b']) if (!this.mineSide(t, sd)) t.target[sd].set(+d[sd + 'x'] || 0, +d[sd + 'z'] || 0);
       const prevV = t.v.clone();
-      t.p.set(d.px, d.pz); t.v.set(d.vx, d.vz); t.stAt = performance.now();
-      if (!(this.me && this.me.tb === t.id && this.me.side === 'a')) t.m.a.set(d.ax, d.az);
-      if (!(this.me && this.me.tb === t.id && this.me.side === 'b')) t.m.b.set(d.bx, d.bz);
-      if (t.ph === 'play' && d.ph === 'play' && prevV.lengthSq() + t.v.lengthSq() > 0.05 && prevV.dot(t.v) < prevV.lengthSq() * 0.6) this.sfx(t, 'hit');
       if (d.sa + d.sb > t.sa + t.sb) this.sfx(t, 'goal');
       t.sa = d.sa; t.sb = d.sb; t.ph = d.ph; t.pt = d.pt;
+      t.p.set(+d.px || 0, +d.pz || 0); t.v.set(+d.vx || 0, +d.vz || 0); t.stAt = performance.now();
+      if (this.isAuth(t)) {   // krążek przeszedł na moją połowę — od teraz ja liczę (z małym wyprzedzeniem za opóźnienie sieci)
+        t.p.addScaledVector(t.v, 0.04); t.show.copy(t.p);
+      } else {
+        if (wasMine) t.show.copy(t.p);
+        if (t.ph === 'play' && d.ph === 'play' && prevV.lengthSq() + t.v.lengthSq() > 0.05 && prevV.dot(t.v) < prevV.lengthSq() * 0.6) this.sfx(t, 'hit');
+      }
     }
   }
   onLeave(id) { for (const t of this.lobbies.values()) for (const s of ['a', 'b']) if (t.seats[s]?.id === id) t.seats[s] = null; }
@@ -223,7 +231,14 @@ export class AirHockey {
     this.lobbies.clear(); this.me = null;
     if (m && mine) { mine.seats = { a: null, b: null }; this.lobbies.set(mine.id, mine); this.sit(mine, m.side); }
   }
-  isAuth(t) { return !!this.me && this.me.tb === t.id && this.me.side === this.authSide(t); }
+  // kto liczy krążek: ten, na czyjej połowie jest krążek (t.own) — swoje uderzenia każdy liczy u siebie, bez opóźnienia sieci
+  ownerOf(t) { if (!t.own || !t.seats[t.own]) t.own = this.authSide(t); return t.own; }
+  mineSide(t, side) { return !!this.me && this.me.tb === t.id && this.me.side === side; }
+  isAuth(t) { return !!this.me && this.me.tb === t.id && this.me.side === this.ownerOf(t); }
+  sendState(t) {
+    const r = (v) => Math.round(v * 1000) / 1000;
+    this.net.send?.({ t: 'ah', k: 'st', tb: t.id, own: t.own, hs: t.hs, px: r(t.p.x), pz: r(t.p.y), vx: r(t.v.x), vz: r(t.v.y), ax: r(t.m.a.x), az: r(t.m.a.y), bx: r(t.m.b.x), bz: r(t.m.b.y), sa: t.sa, sb: t.sb, ph: t.ph, pt: r(t.pt) });
+  }
 
   // ---------- klatka ----------
   update(dt, camera) {
@@ -239,16 +254,19 @@ export class AirHockey {
       if (!mine && !t.seats.a && !t.seats.b) { this.lobbies.delete(t.id); continue; }   // puste lobby znika
       if (mine) this.aim(t, camera, dt);
       if (this.isAuth(t)) this.simulate(t, dt);
-      else this.follow(t, dt);
+      else {
+        for (const sd of ['a', 'b']) this.moveMallet(t, sd, dt, this.mineSide(t, sd) ? MALLET_V : 30);   // swoja od razu, cudza płynnie za siecią
+        this.follow(t, dt);
+      }
     }
     this.autoMerge(now);
     this.draw(this.shown(), dt);
     if (this.me && (this.sendT += dt) > 1 / 30) {
       this.sendT = 0;
-      const t = this.myLobby(), r = (v) => Math.round(v * 1000) / 1000;
+      const t = this.myLobby(), r = (v) => Math.round(v * 1000) / 1000, sd = this.me.side;
       if (!t) { this.me = null; return; }
-      if (this.isAuth(t)) this.net.send?.({ t: 'ah', k: 'st', tb: t.id, px: r(t.p.x), pz: r(t.p.y), vx: r(t.v.x), vz: r(t.v.y), ax: r(t.m.a.x), az: r(t.m.a.y), bx: r(t.m.b.x), bz: r(t.m.b.y), sa: t.sa, sb: t.sb, ph: t.ph, pt: r(t.pt) });
-      else this.net.send?.({ t: 'ah', k: 'm', tb: t.id, x: r(t.m.b.x), z: r(t.m.b.y) });
+      if (this.isAuth(t)) this.sendState(t);
+      else this.net.send?.({ t: 'ah', k: 'm', tb: t.id, x: r(t.m[sd].x), z: r(t.m[sd].y) });
     }
   }
 
@@ -261,10 +279,9 @@ export class AirHockey {
     const lx = THREE.MathUtils.clamp(hit.x - t.x, -HW + MR, HW - MR);
     const lz = THREE.MathUtils.clamp((hit.z - t.z) * sg, MR, HL - MR) * sg;
     t.target[side].set(lx, lz);
-    if (!this.isAuth(t)) this.moveMallet(t, side, dt);   // u gracza B łopatka rusza się od razu (bez czekania na sieć)
   }
-  moveMallet(t, side, dt) {
-    const m = t.m[side], d = t.target[side].clone().sub(m), max = MALLET_V * dt;
+  moveMallet(t, side, dt, speed = MALLET_V) {
+    const m = t.m[side], d = t.target[side].clone().sub(m), max = speed * dt;
     if (d.length() > max) d.setLength(max);
     t.mv[side].copy(d).divideScalar(Math.max(dt, 1e-4));
     m.add(d);
@@ -276,7 +293,7 @@ export class AirHockey {
     else if (!both) { if (t.ph !== 'solo') { t.ph = 'solo'; t.sa = t.sb = 0; t.p.set(0, 0); t.v.set(0, 0); } }   // sam przy stole: krążek jest, punktów nie ma
     else if (t.ph === 'wait' || t.ph === 'solo') { t.ph = 'count'; t.pt = 3; t.sa = t.sb = 0; t.p.set(0, 0); t.v.set(0, 0); }
     const old = { a: t.m.a.clone(), b: t.m.b.clone() };
-    this.moveMallet(t, 'a', dt); this.moveMallet(t, 'b', dt);
+    for (const sd of ['a', 'b']) this.moveMallet(t, sd, dt, this.mineSide(t, sd) ? MALLET_V : 30);
     const now = { a: t.m.a.clone(), b: t.m.b.clone() };
     if (t.ph === 'count' || t.ph === 'goal' || t.ph === 'win') {
       t.pt -= dt;
@@ -301,11 +318,19 @@ export class AirHockey {
         if (d >= PR + MR || d < 1e-6) continue;
         const nx = dx / d, nz = dz / d;
         t.p.set(mp.x + nx * (PR + MR), mp.y + nz * (PR + MR));
+        // łopatka nie wypycha krążka przez bandę (wcześniej przy bandzie krążek „przenikał” i się zacinał)
+        t.p.x = THREE.MathUtils.clamp(t.p.x, -(HW - PR), HW - PR);
+        if (Math.abs(t.p.x) >= GOAL - PR * 0.3) t.p.y = THREE.MathUtils.clamp(t.p.y, -(HL - PR), HL - PR);
         const vn = (t.v.x - t.mv[s].x) * nx + (t.v.y - t.mv[s].y) * nz;
         if (vn < 0) { t.v.x -= (1 + E) * vn * nx; t.v.y -= (1 + E) * vn * nz; this.sfx(t, 'hit'); }
       }
       if (t.v.length() > MAXV) t.v.setLength(MAXV);
       t.v.multiplyScalar(Math.exp(-0.25 * h));   // poduszka powietrzna: prawie bez tarcia
+    }
+    // krążek przeszedł na połowę przeciwnika → on go dalej liczy (wtedy jego uderzenia działają od razu, bez lagów)
+    if (t.ph === 'play' && both) {
+      const other = t.own === 'a' ? 'b' : 'a', sg = other === 'a' ? 1 : -1;
+      if (t.p.y * sg > 0.06) { t.own = other; t.hs++; this.sendState(t); t.stAt = performance.now(); t.show.copy(t.p); }
     }
   }
   goal(t, scorer) {
