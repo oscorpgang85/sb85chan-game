@@ -1,7 +1,7 @@
 // Przedmioty do ekwipunku: definicje (nazwa, ikonka pikselowa, model 3D, co się dzieje przy użyciu).
 // Nowy przedmiot = nowy wpis w ITEMS (+ ewentualnie obsługa w main.js w useItem).
 import * as THREE from 'three';
-import { imageTexture } from './textures.js?v=2612102317';
+import { imageTexture } from './textures.js?v=2612102322';
 
 // ikonka 16×16 rysowana pikselami → dataURL (pokazywana powiększona bez wygładzania)
 function icon(draw) {

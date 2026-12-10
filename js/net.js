@@ -2,7 +2,10 @@
 // Darmowy serwer PeerJS służy tylko do zestawienia połączenia; dane gry idą bezpośrednio między graczami.
 // Układ gwiazdy: host tworzy lobby (kod 5 znaków), każdy dołączający łączy się z hostem, a host przekazuje
 // stany graczy dalej do pozostałych.
-const PREFIX = 'dom-gra-lobby-';
+// Wersja sieci w nazwie lobby: stara gra (sb85 chan) i stare wersje z cache miały „dom-gra-lobby-” i jako host
+// nie przekazywały komunikatów air hockeya — gracze widzieli się nawzajem, ale stół u każdego był pusty.
+// Przy zmianach, których stara wersja nie zrozumie, podbij numer (v2 → v3).
+const PREFIX = 'magic-beach-motel-v2-';
 const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // bez 0/O i 1/I, żeby kod łatwo przepisać
 const JOIN_TIMEOUT = 15000;
 
@@ -88,13 +91,13 @@ export class Net {
   }
 
   fromClient(conn, d) {
-    if (!d || (d.t !== 's' && d.t !== 'c' && d.t !== 'ah' && d.t !== 'vm' && d.t !== 'tv')) return;
+    if (!d || typeof d !== 'object' || typeof d.t !== 'string' || d.t === 'leave') return;   // host przekazuje dalej każdy typ (nowe funkcje nie wymagają nowego hosta)
     d.id = conn.peer;                              // klient nie może podszyć się pod kogoś innego
     if (d.t === 'c') { d.m = String(d.m || '').slice(0, 120); this.h.onChat?.(d); }   // czat (strona motelu)
     else if (d.t === 'ah') this.h.onAh?.(d);   // air hockey
     else if (d.t === 'vm') this.h.onVm?.(d);   // automat z przekąskami
     else if (d.t === 'tv') this.h.onTv?.(d);   // telewizor w pokoju 207 (wszyscy widzą ten sam film)
-    else this.h.onState(d);
+    else if (d.t === 's') this.h.onState(d);
     for (const [id, c] of this.conns) if (id !== conn.peer && c.open) c.send(d);
   }
 
