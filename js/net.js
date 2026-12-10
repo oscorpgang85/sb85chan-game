@@ -1,0 +1,144 @@
+// Multiplayer: lobby po kodzie przez WebRTC (biblioteka PeerJS, ładowana w index.html jako window.Peer).
+// Darmowy serwer PeerJS służy tylko do zestawienia połączenia; dane gry idą bezpośrednio między graczami.
+// Układ gwiazdy: host tworzy lobby (kod 5 znaków), każdy dołączający łączy się z hostem, a host przekazuje
+// stany graczy dalej do pozostałych.
+const PREFIX = 'dom-gra-lobby-';
+const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // bez 0/O i 1/I, żeby kod łatwo przepisać
+const JOIN_TIMEOUT = 15000;
+
+// handlers: { onHosted(code), onJoined(code), onState(msg), onLeave(id), onPeerJoined(id), onClosed(reason), onStatus(text) }
+export class Net {
+  constructor(handlers) {
+    this.h = handlers;
+    this.peer = null;
+    this.conn = null;          // klient: połączenie z hostem
+    this.conns = new Map();    // host: połączenia z klientami (id → conn)
+    this.role = null;          // 'host' | 'client' | null
+    this.code = null;
+    this.myId = null;
+    this.timer = null;
+  }
+
+  get active() { return this.role !== null; }
+  get connected() { return this.role === 'host' ? !!this.peer?.open : !!this.conn?.open; }
+
+  // fixed = stały kod (strona motelu, prośba #143): zajęty → ktoś inny już jest hostem, więc dołącz
+  host(fixed) {
+    this.leave(true);
+    if (!window.Peer) { this.h.onStatus('Brak biblioteki PeerJS (potrzebny internet).'); return; }
+    const code = fixed || Array.from({ length: 5 }, () => ALPHA[Math.floor(Math.random() * ALPHA.length)]).join('');
+    this.role = 'host'; this.code = code; this.myId = 'host';
+    this.h.onStatus('Tworzenie lobby...');
+    const peer = this.peer = new window.Peer(PREFIX + code);
+    peer.on('open', () => this.h.onHosted(code));
+    peer.on('connection', (conn) => {
+      conn.on('open', () => {
+        this.conns.set(conn.peer, conn);
+        this.h.onPeerJoined(conn.peer);
+      });
+      conn.on('data', (d) => this.fromClient(conn, d));
+      conn.on('close', () => this.dropClient(conn.peer));
+      conn.on('error', () => this.dropClient(conn.peer));
+    });
+    peer.on('disconnected', () => { if (this.peer === peer && !peer.destroyed) peer.reconnect(); });
+    peer.on('error', (e) => {
+      if (this.peer !== peer) return;
+      if (e.type === 'unavailable-id') { if (fixed) this.join(fixed); else this.host(); return; }   // kod zajęty — losuj nowy
+      this.h.onStatus('Błąd sieci: ' + e.type);
+    });
+  }
+
+  join(rawCode) {
+    const code = String(rawCode || '').trim().toUpperCase();
+    if (code.length < 4) { this.h.onStatus('Wpisz kod lobby.'); return; }
+    this.leave(true);
+    if (!window.Peer) { this.h.onStatus('Brak biblioteki PeerJS (potrzebny internet).'); return; }
+    this.role = 'client'; this.code = code;
+    this.h.onStatus('Łączenie z lobby ' + code + '...');
+    const peer = this.peer = new window.Peer();
+    this.timer = setTimeout(() => { if (this.peer === peer && !this.conn?.open) this.fail('Nie udało się połączyć z lobby ' + code + '.'); }, JOIN_TIMEOUT);
+    peer.on('open', (id) => {
+      this.myId = id;
+      const conn = this.conn = peer.connect(PREFIX + code, { reliable: true, serialization: 'json' });
+      conn.on('open', () => { clearTimeout(this.timer); this.h.onJoined(code); });
+      conn.on('data', (d) => this.fromHost(d));
+      conn.on('close', () => { if (this.conn === conn) this.fail('Host zamknął lobby.'); });
+      conn.on('error', () => { if (this.conn === conn) this.fail('Połączenie z lobby zerwane.'); });
+    });
+    peer.on('error', (e) => {
+      if (this.peer !== peer) return;
+      this.fail(e.type === 'peer-unavailable' ? 'Nie ma lobby o kodzie ' + code + '.' : 'Błąd sieci: ' + e.type);
+    });
+  }
+
+  fail(reason) {
+    this.leave(true);
+    this.h.onClosed(reason);
+  }
+
+  // stan własnej postaci (wołane kilkanaście razy na sekundę)
+  sendState(s) {
+    if (this.role === 'host') {
+      if (!this.peer?.open) return;
+      s.id = 'host';
+      for (const c of this.conns.values()) if (c.open) c.send(s);
+    } else if (this.role === 'client' && this.conn?.open) {
+      this.conn.send(s);
+    }
+  }
+
+  fromClient(conn, d) {
+    if (!d || (d.t !== 's' && d.t !== 'c' && d.t !== 'ah' && d.t !== 'vm')) return;
+    d.id = conn.peer;                              // klient nie może podszyć się pod kogoś innego
+    if (d.t === 'c') { d.m = String(d.m || '').slice(0, 120); this.h.onChat?.(d); }   // czat (strona motelu)
+    else if (d.t === 'ah') this.h.onAh?.(d);   // air hockey
+    else if (d.t === 'vm') this.h.onVm?.(d);   // automat z przekąskami
+    else this.h.onState(d);
+    for (const [id, c] of this.conns) if (id !== conn.peer && c.open) c.send(d);
+  }
+
+  // czat: wiadomość do wszystkich (host rozsyła dalej, jak stany)
+  sendChat(text) {
+    const d = { t: 'c', m: String(text).slice(0, 120) };
+    if (this.role === 'host') { d.id = 'host'; for (const c of this.conns.values()) if (c.open) c.send(d); }
+    else if (this.role === 'client' && this.conn?.open) this.conn.send(d);
+  }
+
+  // dowolny komunikat do wszystkich (air hockey)
+  send(d) {
+    if (this.role === 'host') { d.id = 'host'; for (const c of this.conns.values()) if (c.open) c.send(d); }
+    else if (this.role === 'client' && this.conn?.open) this.conn.send(d);
+  }
+
+  fromHost(d) {
+    if (!d) return;
+    if (d.t === 's' && d.id !== this.myId) this.h.onState(d);
+    else if (d.t === 'c' && d.id !== this.myId) this.h.onChat?.(d);
+    else if (d.t === 'ah' && d.id !== this.myId) this.h.onAh?.(d);
+    else if (d.t === 'vm' && d.id !== this.myId) this.h.onVm?.(d);
+    else if (d.t === 'leave') this.h.onLeave(d.id);
+  }
+
+  dropClient(id) {
+    if (!this.conns.has(id)) return;
+    this.conns.delete(id);
+    this.h.onLeave(id);
+    for (const c of this.conns.values()) if (c.open) c.send({ t: 'leave', id });
+  }
+
+  // silent = bez komunikatu (np. przed nowym lobby)
+  leave(silent = false) {
+    clearTimeout(this.timer);
+    const was = this.role;
+    for (const c of this.conns.values()) c.close();
+    this.conns.clear();
+    this.conn?.close();
+    this.conn = null;
+    this.peer?.destroy();
+    this.peer = null;
+    this.role = null; this.code = null; this.myId = null;
+    if (was && !silent) this.h.onClosed('Opuszczono lobby.');
+  }
+
+  playerCount(remotes) { return this.active ? remotes + 1 : 1; }
+}

@@ -1,0 +1,509 @@
+// Magic Beach Motel — samodzielna strona z gry „Dom” (prośba #143): sam motel z basenem, pokój 207 tylko oknem,
+// telewizor z filmem, multiplayer po nicku. Moduły skopiowane z game/js (bez zmian poza models.js i worlds/motel.js).
+import * as THREE from 'three';
+import { World } from './world.js';
+import { createCharacter } from './character.js';
+import { Player } from './player.js';
+import { GameCamera } from './camera.js';
+import { Input } from './input.js';
+import { TouchControls } from './touch.js';
+import { buildMotelWorld } from './worlds/motel.js';
+import { Music } from './music.js';
+import { Dust } from './dust.js';
+import { Net } from './net.js';
+import { RemotePlayers } from './remote.js';
+import { Footsteps } from './footsteps.js';
+import { SplashFX } from './splash.js';
+import { bbUi } from './bbui.js';
+import { Smoke } from './bong.js';
+import { ITEMS } from './items.js';
+import { setNick } from './remote.js';
+import { AirHockey } from './airhockey.js';
+import { VendingMachine } from './vending.js';
+import { Inventory } from './inventory.js';
+import { SnackEater, SNACKS, holdInHand } from './snacks.js';
+
+const params = new URLSearchParams(location.search);
+const canvas = document.getElementById('game');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
+renderer.setPixelRatio(1);
+const scene = new THREE.Scene();
+const hemi = new THREE.HemisphereLight(0xffffff, 0x8a6a8a, 1.6);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff4e0, 0.9);
+sun.position.set(3, 10, 6);
+scene.add(sun);
+const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 260);
+// styl DS: mała rozdzielczość rozciągnięta bez wygładzania
+function resize() {
+  const scale = Math.max(1, innerHeight / (vm?.active ? 420 : 300));   // przy automacie trochę ostrzej — nadal piksele, ale numerki da się przeczytać
+  renderer.setSize(Math.round(innerWidth / scale), Math.round(innerHeight / scale), false);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+}
+resize();
+addEventListener('resize', resize);
+
+// ---------- HUD ----------
+const promptEl = document.getElementById('prompt');
+function showMessage() {}   // użytkownik nie chce okienek z napisami przy czynnościach — komunikaty gry są wyciszone
+const fadeEl = document.createElement('div');
+fadeEl.style.cssText = 'position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .25s;z-index:40';
+document.body.append(fadeEl);
+let fading = false;
+function fadeTo(fn) {
+  fading = true; fadeEl.style.opacity = 1;
+  setTimeout(() => { fn(); fadeEl.style.opacity = 0; setTimeout(() => { fading = false; }, 300); }, 260);
+}
+
+// ---------- świat ----------
+const world = new World(scene);
+const motel = buildMotelWorld(scene, world, showMessage);
+const env = motel.env;
+scene.background = new THREE.Color(env.background);
+scene.fog = new THREE.Fog(env.fog, env.fogNear, env.fogFar);
+hemi.color.set(env.sky); hemi.groundColor.set(env.ground); hemi.intensity = env.hemi;
+
+// ---------- muzyka (bez suwaka głośności — użytkownik nie chce napisów w rogach) ----------
+const music = new Music('assets/music/summer-night.mp3', 0.22, 1.5);
+// suwak głośności muzyki (lewy górny róg, zapamiętany); klik w ikonkę = wycisz / przywróć
+{
+  const range = document.getElementById('vol-range'), icon = document.getElementById('vol-icon'), val = document.getElementById('vol-val');
+  let saved = 100, lastLoud = 100;
+  try { const s = localStorage.getItem('mbm-glosnosc'); if (s !== null) saved = Math.max(0, Math.min(100, Number(s) || 0)); } catch { /* brak pamięci */ }
+  const set = (pct) => {
+    range.value = pct; music.userVolume = pct / 100; val.textContent = pct + '%';
+    icon.textContent = pct === 0 ? '🔇' : pct < 50 ? '🔉' : '🔊';
+    if (pct > 0) lastLoud = pct;
+    try { localStorage.setItem('mbm-glosnosc', String(pct)); } catch { /* jw. */ }
+  };
+  set(saved);
+  range.addEventListener('input', () => set(Number(range.value)));
+  icon.addEventListener('click', () => set(Number(range.value) > 0 ? 0 : lastLoud));
+  for (const ev of ['keydown', 'keyup']) range.addEventListener(ev, (e) => e.stopPropagation());
+}
+if (params.has('mute')) music.maxVolume = 0;   // ?mute = cisza (testy)
+
+// ---------- postać ----------
+const model = createCharacter();
+scene.add(model.root);
+const player = new Player(world, model, motel.spawn, motel.spawnFacing);
+const dust = new Dust(scene);
+player.onDust = (pos, n, spread) => dust.spawn(pos, n, spread);
+const blob = new THREE.Mesh(new THREE.CircleGeometry(0.34, 12), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.4, depthWrite: false }));
+blob.rotation.x = -Math.PI / 2;
+scene.add(blob);
+const gcam = new GameCamera(camera, world);
+gcam.snap(player);
+const input = new Input(canvas);
+const footsteps = new Footsteps(() => (music.maxVolume > 0 ? music.userVolume : 0));
+const splashFx = new SplashFX(scene);
+footsteps.onSplash = (s) => splashFx.spawn(player.pos, s, -0.25);
+
+function teleport(pos, facing) {
+  player.pos.copy(pos);
+  player.facing = facing;
+  player.vy = 0; player.speed = 0; player.onGround = true; player.climbing = false;
+  gcam.snap(player);
+}
+
+// ---------- interakcje ----------
+const C = motel.city;   // tu: sam pokój 207 (worlds/room207.js)
+motel.doorIt.action = () => showMessage('Recepcja zamknięta. Do środka hotelu nie da się wejść.');
+motel.drainIt.action = () => showMessage('Odpływ jest zatkany.');
+// e-papieros ze stolika (jak w grze, bez ekwipunku): każdy klik = kolejny kolor, Q trzymane = zaciąganie, puszczenie = chmurka
+const vapeCloud = new Smoke(scene);
+const pinkEl = document.getElementById('vape-pink');
+let vapeDef = null, held = null, vapeColorIdx = 0, vapeMusic = 0, vapePink = 0;
+// stolik: e-papieros trafia do ekwipunku; kolejne wzięcie = zamiana na następny kolor
+motel.vapeIt.action = () => {
+  const ids = Object.keys(ITEMS).filter(id => id.startsWith('vape_'));
+  const next = ids[vapeColorIdx++ % ids.length];
+  const cur = inv.slots.findIndex(s => s && s.id.startsWith('vape_'));
+  if (cur >= 0) { inv.slots[cur] = { id: next, count: 1 }; inv.select(cur); }
+  else if (inv.add(next)) inv.select(inv.slots.findIndex(s => s && s.id === next));
+};
+const curVape = () => { const c = inv.current; return c && c.id.startsWith('vape_') ? ITEMS[c.id] : null; };
+// Q / klik w slot: e-papieros = zaciąganie (trzymaj Q), przekąska / napój = animacja jedzenia / picia (snacks.js)
+const eater = new SnackEater(scene, world, model, player, footsteps);
+function useItem() {
+  const c = inv.current;
+  if (!c) return;
+  if (c.id.startsWith('vape_')) { if (!eater.busy) useVape(); }   // (nie w trakcie jedzenia)
+  else if (c.id.startsWith('snack_') && !eater.busy && !held) {
+    const def = SNACKS[c.id] || ITEMS[c.id]?.snack;
+    if (def && eater.start(def)) inv.consume(inv.selected);
+  }
+}
+// wybrany przedmiot z ekwipunku jest trzymany w prawej dłoni (e-papieros przy zaciąganiu przechodzi do ust — held w useVape;
+// przekąska przy jedzeniu przechodzi do animacji — eater)
+const curHold = () => { const c = inv.current; if (!c) return null; return c.id.startsWith('vape_') ? ITEMS[c.id] : c.id.startsWith('snack_') ? (SNACKS[c.id] || null) : null; };
+let inHand = null;
+function updateHand() {
+  const want = !held && !eater.busy ? curHold() : null;
+  if ((inHand?.def || null) === want) return;
+  if (inHand) model.rightHand.remove(inHand.mesh);
+  inHand = null;
+  if (!want) return;
+  const mesh = want.make();
+  if (want.kind) holdInHand(mesh, want);   // przekąska: pionowo w pięści, puszka / torebka lekko do przodu
+  else {
+    // oś dłoni patrzy w górę i do tyłu (we włosy) — obrót tak, żeby e-papieros wychodził z pięści w górę i lekko do przodu
+    const dir = new THREE.Vector3(-0.16, 0.55, 0.83).normalize();
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+    mesh.position.copy(dir).multiplyScalar(-0.07);   // dół w pięści (dłoń = kula r 0,073), ustnik wystaje nad dłonią
+  }
+  model.rightHand.add(mesh);
+  inHand = { def: want, mesh };
+}
+const updateCarry = () => { player.carry = !!(inHand && inHand.def.kind); };   // poza niesienia (character.js)
+function updateEating(dt) { eater.update(dt); }
+function startInhale() {
+  held.inhale = 0; held.exhale = -1; held.power = 0;
+  player.vaping = 'inhale';
+  vapeMusic = 99;   // podczas vapowania gra muzyka
+}
+function useVape() {
+  vapeDef = curVape();
+  if (!vapeDef) return;
+  if (held) { if (held.exhale >= 0) startInhale(); return; }   // kolejny buch także w trakcie wydechu
+  held = { mesh: vapeDef.make(), t: 0, def: vapeDef };
+  held.mesh.position.set(0.05, 0.62, 0.48);   // w prawej ręce, ustnik przy buzi
+  held.mesh.rotation.x = -0.9;
+  model.body.add(held.mesh);
+  startInhale();
+  music.restart();
+  showMessage(held.def.msgs[Math.floor(Math.random() * held.def.msgs.length)]);
+}
+const mouthPos = new THREE.Vector3();
+function updateVape(dt) {
+  vapeCloud.update(dt);
+  vapeCloud.blow(player.pos, Math.sin(player.facing) * player.speed, Math.cos(player.facing) * player.speed, dt);   // przejście przez chmurę ją rozdmuchuje
+  if (held) {
+    held.t += dt;
+    const inhale = held.exhale < 0;
+    if (inhale) {
+      held.inhale += dt;
+      if (!input.key('KeyQ') || held.inhale > 8) {
+        held.power = Math.min(1, held.inhale / 4);
+        held.exhaleDur = 0.6 + held.power * 3.4;
+        held.exhale = 0;
+        player.vaping = 'exhale';
+        vapeMusic = held.exhaleDur + 1.0;
+        if (held.inhale > 3) showMessage(held.inhale > 6 ? 'MEGA BUCH! ☁️☁️☁️☁️' : 'Porządny buch! ☁️☁️');
+      }
+    } else held.exhale += dt;
+    held.mesh.userData.glow.color.setHex(inhale && Math.sin(held.t * 30) > -0.4 ? 0xffffff : held.def.glow);
+    held.mesh.position.y = inhale ? 0.62 : 0.5;
+    held.mesh.position.z = inhale ? 0.48 : 0.56;
+    const p = held.power || 0;
+    if (!inhale && held.exhale < held.exhaleDur - 0.2 && Math.random() < dt * (30 + 40 * p)) {
+      model.mouthWorld(mouthPos);
+      const f = player.facing, sp = 0.9 + p * 0.8;
+      vapeCloud.puff(mouthPos, new THREE.Vector3(Math.sin(f) * (sp + Math.random() * 0.5) + (Math.random() - 0.5) * 0.3, 0.2 + Math.random() * 0.2, Math.cos(f) * (sp + Math.random() * 0.5) + (Math.random() - 0.5) * 0.3), 0.16 * (1 + p), 4 + 3 * p, 2.4 + 1.5 * p, 0xf4f8ff);
+    }
+    if (!inhale && held.exhale >= held.exhaleDur) { model.body.remove(held.mesh); held = null; player.vaping = null; }
+  }
+  vapeMusic -= dt;
+  const pinkTarget = player.vaping ? 1 : 0;   // różowy ekran podczas vapowania
+  vapePink += (pinkTarget - vapePink) * Math.min(1, dt * (pinkTarget ? 1.8 : 1.4));
+  pinkEl.style.opacity = (vapePink * (0.85 + Math.sin(t * 2.5) * 0.15)).toFixed(3);
+}
+C.roomDoorIt.radius = 0;   // bez okienek z napisami: zamknięte drzwi i rozmowy z dziewczynami nie mają już co pokazać
+motel.doorIt.radius = 0; motel.drainIt.radius = 0;
+for (const g of motel.girls) g.it.radius = 0;
+const R = C.roomFromWindow;   // pokój: środek (R.x, R.z − 2), okno na południu, TV pod wschodnią ścianą
+const outIt = world.addInteract(R.x, R.y + 0.5, R.z + 0.5, 1.3, '');
+outIt.prompt = '[E] Wyjdź przez okno';
+outIt.action = () => fadeTo(() => { teleport(motel.doorSpot, 0); showMessage('Wyskakujesz oknem i lądujesz przy basenie.'); });
+
+// telewizor na komodzie: film użytkownika na ekranie (E włącza / wyłącza)
+const video = Object.assign(document.createElement('video'), { src: 'assets/tv_motel.mp4', loop: true, playsInline: true, muted: music.maxVolume === 0 });
+const tvTex = new THREE.VideoTexture(video); tvTex.colorSpace = THREE.SRGBColorSpace;
+const tvMat = new THREE.MeshBasicMaterial({ color: 0x0a0a0a });
+const tvScreen = new THREE.Mesh(new THREE.PlaneGeometry(1.08, 0.58), tvMat);
+tvScreen.rotation.y = -Math.PI / 2; tvScreen.position.set(R.x + 3.485, 1.15, R.z - 2);
+scene.add(tvScreen);
+const tvIt = world.addInteract(R.x + 2.4, R.y + 0.5, R.z - 2, 1.6, '');
+tvIt.prompt = '[E] Włącz telewizor';
+tvIt.action = () => {
+  const on = video.paused;
+  if (on) video.play().catch(() => {}); else video.pause();
+  tvMat.map = on ? tvTex : null; tvMat.color.set(on ? 0xffffff : 0x0a0a0a); tvMat.needsUpdate = true;
+  tvIt.prompt = on ? '[E] Wyłącz telewizor' : '[E] Włącz telewizor';
+};
+
+function nearestInteract() {
+  let best = null, bd = Infinity;
+  for (const it of world.interactables) {
+    if (Math.abs(it.pos.y - (player.pos.y + 0.5)) > 1.2) continue;
+    const d = Math.hypot(it.pos.x - player.pos.x, it.pos.z - player.pos.z);
+    if (d < it.radius && d < bd) { bd = d; best = it; }
+  }
+  return best;
+}
+let currentIt = null;
+function interact() {
+  if (ah?.me) { standUp(); return; }
+  if (vm?.active) { vm.close(); model.root.visible = true; return; }
+  if (currentIt) currentIt.action ? currentIt.action() : showMessage(currentIt.text);
+}
+promptEl.addEventListener('click', interact);
+const touch = new TouchControls(input, canvas, () => {}, interact);
+
+// wskok w okno pokoju 207 (z parasola-trampoliny): szyba się rozbija, postać ląduje w pokoju
+let windowJump = false;
+function checkHotelWindow() {
+  const w = motel.win, p = player.pos;
+  if (windowJump || fading || player.onGround || Math.abs(p.x - w.x) > 0.75 || p.y < w.y0 - 0.9 || p.y > w.y1 - 0.4 || p.z > w.z + 0.7) return;
+  windowJump = true;
+  if (!w.broken) { motel.breakWindow(); footsteps.glass(); }
+  setTimeout(() => fadeTo(() => {
+    windowJump = false;
+    teleport(R, Math.PI);
+    showMessage('BRZDĘK! Wpadasz przez okno do pokoju 207. Na szczęście nikogo nie ma.');
+  }), 150);
+}
+
+// ---------- multiplayer: nick → wszyscy w jednym stałym lobby (PeerJS, dołączający grają skinem kotki) ----------
+const LOBBY = (params.get('lobby') || 'MOTEL').toUpperCase().replace(/[^A-Z2-9]/g, '').slice(0, 12) || 'MOTEL';   // ?lobby=KOD — osobny serwer (testy)
+let myNick = '';
+const remotes = new RemotePlayers(scene);
+const countPlayers = () => {};   // (bez licznika w rogu — prośba użytkownika)
+const net = new Net({
+  onHosted: () => { showMessage(`Jesteś na serwerze jako ${myNick}.`); countPlayers(); },
+  onJoined: () => { showMessage(`Jesteś na serwerze jako ${myNick}.`); countPlayers(); },
+  onPeerJoined: () => showMessage('Ktoś wszedł na serwer!'),
+  onState: (d) => { const fresh = !remotes.map.has(d.id); remotes.onState(d); if (fresh) countPlayers(); },
+  onLeave: (id) => { remotes.remove(id); countPlayers(); },
+  // nie ma lobby → zostajesz hostem; host wyszedł → łączysz się od nowa (losowe opóźnienie, żeby nie wszyscy naraz)
+  onClosed: (reason) => {
+    remotes.clear(); countPlayers();
+    if (reason.startsWith('Nie ma lobby')) net.host(LOBBY);
+    else setTimeout(() => net.join(LOBBY), 500 + Math.random() * 2000);
+  },
+  onStatus: () => {},
+});
+addEventListener('beforeunload', () => net.leave(true));
+
+// ---------- air hockey: stół w lewym dolnym rogu podwórka (południowy zachód, przy murku) ----------
+var ah = new AirHockey(scene, world, net, () => myNick, params.has('mute'));
+ah.ear = player.pos;
+const ahTable = ah.addTable(motel.spawn.x - 11.8, 5.2);
+const ahIts = ['a', 'b'].map((side) => {
+  const sp = ah.standPos(ahTable, side);
+  const it = world.addInteract(sp.x, 0.5, sp.z, 0.9, '');
+  it.action = () => {
+    if (!ah.sit(ahTable, side)) return;
+    teleport(ah.standPos(ahTable, side), ah.standFacing(side));
+  };
+  return { it, side };
+});
+function standUp() {
+  const side = ah.me.side;
+  ah.leave();
+  model.root.visible = true;
+  const back = ah.standPos(ahTable, side); back.z += side === 'a' ? 0.5 : -0.5;
+  teleport(back, ah.standFacing(side));
+}
+net.h.onAh = (d) => ah.onMsg(d);
+{ const onLeave = net.h.onLeave, onClosed = net.h.onClosed;
+  net.h.onLeave = (id) => { onLeave(id); ah.onLeave(id); };
+  net.h.onClosed = (r) => { onClosed(r); ah.reset(); }; }
+addEventListener('keydown', (e) => { if (e.code === 'Escape' && ah.me) standUp(); });
+
+// ---------- automat z przekąskami przy recepcji (vending.js) ----------
+var vm = new VendingMachine(scene, world, motel.spawn.x + 3.85, -10.55, net, params.has('mute'));
+vm.ear = player.pos;
+vm.it.action = () => { teleport(vm.standPos, Math.PI); vm.open(); };
+
+// ---------- ekwipunek: pasek 6 slotów (1–6 = wybór, Q = użyj), zapis w przeglądarce ----------
+const inv = new Inventory((i, item, src) => { if (src === 'pointer' && item.id.startsWith('snack_')) useItem(); });
+// pasek rośnie razem z oknem (na dużym ekranie wygląda tak samo jak w małym oknie)
+const scaleHotbar = () => {
+  const z = Math.max(1, innerHeight / 620);
+  inv.el.style.zoom = z * 0.75;   // pasek mniejszy niż w grze (0,5 było za małe)
+  inv.label.style.zoom = z * 0.8;   // napis czytelny, tuż nad paskiem
+  if (!touch.enabled) inv.label.style.bottom = '70px';
+};
+scaleHotbar(); addEventListener('resize', scaleHotbar);
+vm.onTake = (id) => { const ok = inv.add(id); if (ok) inv.select(inv.slots.findIndex(s => s && s.id === id)); return ok; };
+addEventListener('keydown', (e) => {
+  const m = /^Digit([1-6])$/.exec(e.code);
+  if (m && !vm.active && !nickBox.isConnected) inv.select(+m[1] - 1);
+});
+net.h.onVm = (d) => vm.vend(String(d.k), false);
+addEventListener('keydown', (e) => { if (e.code === 'Escape' && vm.active) { vm.close(); model.root.visible = true; } });
+
+// ---------- okno pokoju 207: w środku mruga światło (widać z basenu) ----------
+const winGlassM = scene.getObjectByName('hotelWindow'), winHoleM = scene.getObjectByName('hotelWindowBroken');
+winGlassM.material = new THREE.MeshBasicMaterial({ color: 0xffd890 });
+const winLight = new THREE.PointLight(0xffc870, 0, 8, 1.5);
+winLight.position.copy(winGlassM.position).add(new THREE.Vector3(0, 0, 0.7));
+scene.add(winLight);
+function winFlicker(t) {
+  const n = Math.sin(t * 7.3) + Math.sin(t * 13.7 + 1) * 0.8 + Math.sin(t * 2.3 + 2);   // nierówne mruganie jak psująca się świetlówka
+  const on = n > -0.2 ? 1 : 0.08;
+  winGlassM.material.color.setHex(on > 0.5 ? 0xffd890 : 0x1c2236);
+  winHoleM.material.color.setScalar(on > 0.5 ? 1.0 : 0.25);
+  winLight.intensity = on > 0.5 ? 9 : 0;
+}
+
+// ---------- czat: Enter / T = pisz, Enter = wyślij, Esc = anuluj; wiadomość w dymku nad postacią i na liście w rogu ----------
+const chatBox = document.getElementById('chat-box'), chatIn = chatBox.querySelector('input'), chatLog = document.getElementById('chat-log');
+function bubble(root, text) {
+  if (root.userData.bubble) { root.remove(root.userData.bubble); root.userData.bubble.material.map.dispose(); root.userData.bubble.material.dispose(); }
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  const font = 'bold 30px "Comic Sans MS", sans-serif';
+  g.font = font;
+  const lines = [];   // zawijanie do ~360 px, najwyżej 3 linijki
+  for (const word of text.split(/\s+/)) {
+    const last = lines[lines.length - 1];
+    if (last !== undefined && g.measureText(last + ' ' + word).width < 360) lines[lines.length - 1] = last + ' ' + word;
+    else lines.push(word);
+  }
+  if (lines.length > 3) { lines.length = 3; lines[2] += '…'; }
+  const w = Math.min(400, Math.max(...lines.map(l => g.measureText(l).width))) + 36, h = lines.length * 36 + 28;
+  c.width = 420; c.height = h + 20;
+  const x0 = (420 - w) / 2;
+  g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 4;
+  g.beginPath(); g.roundRect(x0, 2, w, h, 18); g.moveTo(200, h + 1); g.lineTo(210, h + 18); g.lineTo(222, h + 1); g.fill(); g.stroke();
+  g.fillStyle = '#fff'; g.fillRect(201, h - 2, 20, 4);   // ogonek dymka bez kreski u nasady
+  g.font = font; g.fillStyle = '#000'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  lines.forEach((l, i) => g.fillText(l, 210, 16 + 18 + i * 36));
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false }));
+  s.scale.set(2.8, 2.8 * c.height / c.width, 1); s.position.y = 2.45 + s.scale.y / 2; s.renderOrder = 11;
+  root.add(s); root.userData.bubble = s;
+  clearTimeout(root.userData.bubbleT);
+  root.userData.bubbleT = setTimeout(() => { if (root.userData.bubble === s) { root.remove(s); root.userData.bubble = null; } }, 6000 + text.length * 60);
+}
+function logChat(nick, text) {
+  const row = document.createElement('div');
+  row.textContent = `${nick}: ${text}`;
+  chatLog.append(row);
+  while (chatLog.children.length > 6) chatLog.firstChild.remove();
+  setTimeout(() => row.remove(), 15000);
+}
+net.h.onChat = (d) => {
+  const r = remotes.map.get(d.id);
+  if (!r) return;
+  logChat(r.nick || 'Gracz', d.m);
+  bubble(r.model.root, d.m);
+};
+function chatOpen() { chatBox.style.display = 'block'; chatIn.value = ''; chatIn.focus(); input.down.clear(); }
+function chatClose() { chatBox.style.display = 'none'; chatIn.blur(); }
+chatIn.addEventListener('keydown', (e) => {
+  e.stopPropagation();
+  if (e.key === 'Enter') {
+    const text = chatIn.value.trim().slice(0, 120);
+    if (text) { net.sendChat(text); logChat(myNick, text); bubble(model.root, text); }
+    chatClose();
+  } else if (e.key === 'Escape') chatClose();
+});
+chatIn.addEventListener('keyup', (e) => e.stopPropagation());
+addEventListener('keydown', (e) => {
+  if (!nickBox.isConnected && !vm?.active && chatBox.style.display !== 'block' && (e.key === 'Enter' || e.code === 'KeyT')) { e.preventDefault(); chatOpen(); }
+});
+chatIn.addEventListener('blur', () => { if (!chatIn.value.trim()) chatClose(); });   // telefon: dotknięcie obok zamyka pusty czat
+
+// ---------- telefon: przyciski Vape (przytrzymaj = zaciąganie, jak Q) i Czat ----------
+if (touch.enabled) {
+  const ui = document.getElementById('touch-ui');
+  ui.insertAdjacentHTML('beforeend', '<button class="t-btn t-vape">Vape</button><button class="t-btn t-chat">💬</button>');
+  const vapeBtn = ui.querySelector('.t-vape'), chatBtn = ui.querySelector('.t-chat');
+  const q = (type) => dispatchEvent(new KeyboardEvent(type, { code: 'KeyQ', key: 'q' }));
+  vapeBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); vapeBtn.classList.add('on'); q('keydown'); });
+  const up = () => { if (!vapeBtn.classList.contains('on')) return; vapeBtn.classList.remove('on'); q('keyup'); };
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) vapeBtn.addEventListener(ev, up);
+  chatBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); chatOpen(); });
+  setInterval(() => { vapeBtn.style.display = curVape() ? 'block' : 'none'; }, 300);   // Vape, gdy w ręce (wybrany slot) jest e-papieros
+}
+let netT = 0;
+const r2 = (v) => Math.round(v * 100) / 100;
+function netTick(dt) {
+  if (!net.connected || (netT += dt) < 1 / 15) return;
+  netT = 0;
+  net.sendState({
+    t: 's', skin: 'postac', w: 'motel', n: myNick,   // wszyscy ta sama (niebieska) postać
+    x: r2(player.pos.x), y: r2(player.pos.y), z: r2(player.pos.z), f: r2(player.facing),
+    st: player.state, sp: r2(player.speed), vy: r2(player.vy), g: player.onGround, b: r2(player.busy), rt: r2(player.ragdollT || 0),
+    ea: player.eating || 0, ca: player.carry ? 1 : 0,   // poza jedzenia / niesienia przekąski (inni widzą ruch rąk)
+  });
+}
+const nickBox = document.getElementById('nick-box');
+const nickIn = nickBox.querySelector('input');
+try { nickIn.value = localStorage.getItem('mbm-nick') || ''; } catch { /* brak pamięci */ }
+function start() {
+  myNick = nickIn.value.trim().slice(0, 16) || 'Gracz' + Math.floor(Math.random() * 1000);
+  try { localStorage.setItem('mbm-nick', myNick); } catch { /* jw. */ }
+  nickBox.remove();
+  setNick({ model }, myNick);   // nick nad własną postacią (ten sam napis, co widzą inni)
+  net.join(LOBBY);
+}
+for (const ev of ['keydown', 'keyup']) nickIn.addEventListener(ev, (e) => { e.stopPropagation(); if (ev === 'keydown' && e.key === 'Enter') start(); });
+nickIn.focus();
+nickBox.querySelector('#play-btn').addEventListener('click', start);   // przycisk PLAY pod nickiem (to samo co Enter)
+
+// ---------- pętla ----------
+let hiRes = false;
+const clock = new THREE.Clock();
+let t = 0;
+function frame() {
+  requestAnimationFrame(frame);
+  const dt = Math.min(clock.getDelta(), 1 / 20);
+  t += dt;
+  player.speedMul = motel.inWater(player.pos) ? 0.6 : 1;
+  if (!ah.me && !vm.active) player.update(dt, input, gcam.yaw);   // przy stole postać stoi, mysz/palec steruje łopatką
+  model.animate(player, dt, t);
+  footsteps.update(dt, player, motel.inWater(player.pos) ? 'water' : 'stone', true);
+  remotes.update(dt, t, 'motel');
+  netTick(dt);
+  dust.update(dt);
+  splashFx.update(dt);
+  model.root.updateMatrixWorld();
+  motel.update(dt, t, player.pos);
+  checkHotelWindow();
+  if (input.hit('KeyQ') && !vm.active) useItem();
+  updateVape(dt);
+  updateEating(dt);
+  updateHand(); updateCarry();
+  music.want('motel', motel.inMotelArea(player.pos));
+  music.want('vape', vapeMusic > 0);
+  music.update(dt);
+  video.volume = Math.max(0, 1 - player.pos.distanceTo(tvScreen.position) / 8) * music.userVolume;
+  motel.sky.position.copy(camera.position);
+  ah.update(dt, camera);
+  vm.update(dt, camera);
+  if (vm.active !== hiRes) { hiRes = vm.active; resize(); }
+  winFlicker(t);
+  const hbShow = ah.me || vm.active ? 'none' : '';   // przy air hockeyu i automacie bez ekwipunku (zasłaniał okienko odbioru)
+  if (inv.el.style.display !== hbShow) { inv.el.style.display = hbShow; inv.label.style.display = hbShow; }
+  if (ah.me) { ah.camera(camera); model.root.visible = false; }
+  else if (vm.active) { vm.camera(camera); model.root.visible = false; }
+  else {
+    gcam.update(dt, input, player);
+    if (camera.position.y < 0.1 && motel.inWater({ x: camera.position.x, y: -1, z: camera.position.z })) { camera.position.y = 0.1; camera.lookAt(gcam.target); }   // nad basenem nie pod taflę wody
+  }
+  for (const { it, side } of ahIts) it.prompt = ah.promptFor(ahTable, side);
+
+  const gh = world.groundHeight(player.pos.x, player.pos.z, 0.05, player.pos.y + 0.05);
+  if (isFinite(gh) && !player.climbing) {
+    blob.visible = true;
+    blob.position.set(player.pos.x, gh + 0.015, player.pos.z);
+    blob.scale.setScalar(Math.max(0.4, 1 - (player.pos.y - gh) * 0.12));
+  } else blob.visible = false;
+
+  currentIt = !ah.me && !vm.active && player.onGround && player.busy <= 0 ? nearestInteract() : null;
+  const promptText = ah.me ? '[E] Odejdź od stołu' : vm.active ? '[E] Odejdź od automatu' : currentIt?.prompt || '[E] Sprawdź';
+  promptEl.style.display = currentIt || ah.me || vm.active ? 'block' : 'none';
+  promptEl.textContent = promptText.replace('[E]', touch.enabled ? '👆' : '[E]');
+  touch.setInteract(!!currentIt || !!ah.me || vm.active);
+  if ((currentIt || ah.me || vm.active) && input.hit('KeyE')) interact();   // (Enter otwiera czat)
+  if (player.pos.y < -25) teleport(motel.spawn, motel.spawnFacing);   // wypadnięcie poza świat
+  renderer.render(scene, camera);
+  input.endFrame();
+}
+frame();
+bbUi();   // GUI w stylu gry: Comic Sans, żółte napisy z czarnym obrysem
+window.__motel = { player, world, motel, net, remotes, teleport, video, tvIt, outIt, camera, gcam, renderer, scene, ah, vm, inv, eater };   // do testów z konsoli

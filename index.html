@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Magic Beach Motel</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; font-family: "Trebuchet MS", Verdana, sans-serif; }
+  canvas#game { position: fixed; inset: 0; width: 100vw; height: 100vh; image-rendering: pixelated; image-rendering: crisp-edges; display: block; touch-action: none; }
+  #room {
+    position: fixed; top: 18px; left: 50%; transform: translateX(-50%); color: #fff; font-size: 26px; font-weight: bold;
+    text-shadow: 3px 3px 0 #000, -1px -1px 0 #000; letter-spacing: 1px; opacity: 0; transition: opacity .4s; pointer-events: none;
+  }
+  #players { position: fixed; top: 12px; right: 18px; color: #fff; font-size: 17px; font-weight: bold; pointer-events: none; }
+  #help { position: fixed; bottom: 10px; left: 12px; color: #fff; font-size: 14px; pointer-events: none; }
+  #vol {
+    position: fixed; top: 10px; left: 12px; z-index: 6; color: #fff; font-size: 14px; font-weight: bold; display: flex; align-items: center; gap: 6px;
+  }
+  #vol input { width: 90px; accent-color: #7ff; }
+  #vol-icon { cursor: pointer; }
+  #prompt {
+    position: fixed; bottom: 30px; right: 30px; color: #ff0; font-size: 16px; font-weight: bold;
+    text-shadow: 2px 2px 0 #000; display: none; cursor: pointer;
+  }
+  /* start: czarny ekran, „NICK” Comic Sansem, Enter = do gry */
+  #chat-log { position: fixed; left: 14px; bottom: 60px; font-size: 17px; pointer-events: none; max-width: min(520px, 70vw); line-height: 1.35; }
+  #chat-box { position: fixed; left: 14px; bottom: 18px; display: none; z-index: 20; }
+  #chat-box input { font-size: 18px; width: min(460px, 70vw); padding: 4px 6px; }
+  #vape-pink { position: fixed; inset: 0; pointer-events: none; opacity: 0; z-index: 2; mix-blend-mode: screen;
+    background: radial-gradient(ellipse at center, rgba(255,120,200,.35) 0%, rgba(255,80,190,.55) 60%, rgba(220,40,170,.8) 100%); }
+  #nick-box { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: #000;
+    font-family: "Comic Sans MS", "Comic Sans", cursive; }
+  #nick-box .t { font-size: 64px; font-weight: bold; color: #ffd23a; -webkit-text-stroke: 3px #000; paint-order: stroke fill; }
+  #nick-box input { font: bold 30px "Comic Sans MS", "Comic Sans", cursive; width: min(360px, 80vw); padding: 8px 14px; text-align: center;
+    background: #000; color: #ffd23a; border: 3px solid #ffd23a; border-radius: 10px; outline: none; }
+  #nick-box #play-btn { font: bold 36px "Comic Sans MS", "Comic Sans", cursive; color: #000; background: #ffd23a; border: 4px solid #000; border-radius: 14px;
+    padding: 6px 44px; cursor: pointer; margin-top: 6px; box-shadow: 4px 4px 0 #000; letter-spacing: 2px; transition: transform .1s; }
+  #nick-box #play-btn:hover { transform: scale(1.06) rotate(-2deg); background: #fff; }
+  #nick-box #play-btn:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 #000; }
+  /* telefon */
+  body.touch #help { display: none; }
+  body.touch #prompt { bottom: auto; top: 70px; right: 50%; transform: translateX(50%); font-size: 18px; }
+  body.touch #vol { bottom: auto; top: 10px; left: 10px; }
+  #touch-ui { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+  #touch-ui > * { pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .t-stick { position: absolute; left: 28px; bottom: 28px; width: 130px; height: 130px; border-radius: 50%;
+    background: rgba(255,255,255,.15); border: 3px solid rgba(255,255,255,.5); }
+  .t-knob { position: absolute; left: 40px; top: 40px; width: 50px; height: 50px; border-radius: 50%; background: rgba(0,255,255,.8); border: 3px solid #000; }
+  .t-btn { position: absolute; width: 74px; height: 74px; border-radius: 50%; border: 3px solid #000; font: bold 16px sans-serif; color: #000; }
+  .t-btn.on { filter: brightness(.7); }
+  .t-jump { right: 24px; bottom: 30px; background: #7fff7f; }
+  .t-crouch { right: 110px; bottom: 18px; background: #ffd27f; }
+  .t-attack { right: 16px; bottom: 116px; width: 62px; height: 62px; background: #ff8a7f; font-size: 14px; }
+  .t-use { right: 60px; bottom: 120px; background: #ffff60; display: none; font-size: 22px; }
+  .t-vape { right: 196px; bottom: 24px; background: #ff9ae0; display: none; }
+  .t-chat { right: 12px; top: 12px; width: 54px; height: 54px; background: #fff; font-size: 24px; }
+  body.touch #chat-log { bottom: auto; top: 44px; max-width: 60vw; font-size: 15px; }
+  body.touch #chat-box { bottom: auto; top: 12px; left: 50%; transform: translateX(-50%); }
+  body.touch #chat-box input { width: 70vw; font-size: 16px; }
+  body.touch #prompt { top: 80px; }
+  #nick-box { z-index: 60; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="vape-pink"></div>
+<div id="prompt">[E] Sprawdź</div>
+<div id="vol"><span id="vol-icon">🔊</span><input id="vol-range" type="range" min="0" max="100" value="100" title="Głośność muzyki" aria-label="Głośność muzyki"><span id="vol-val">100%</span></div>
+<div id="chat-log"></div>
+<div id="chat-box"><input maxlength="120" placeholder="Napisz i wciśnij Enter" aria-label="Czat"></div>
+<div id="nick-box" style="inset:0">
+  <div class="t">NICK</div>
+  <input maxlength="16" autofocus aria-label="Nick">
+  <button id="play-btn" type="button">PLAY</button>
+</div>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

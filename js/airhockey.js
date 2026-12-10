@@ -1,0 +1,316 @@
+// Air hockey przy basenie motelu: stół 3D (neonowa skrzynia, blat z dziurkami, bandy, tablica wyników nad stołem),
+// mecz 1 na 1 do 7 goli. Każda para graczy, która stanie po obu stronach stołu, gra swój mecz; reszta tylko patrzy.
+// Sieć: komunikaty { t:'ah' } przez net.send. Fizykę liczy gracz strony A (+z), gracz B wysyła pozycję swojej łopatki.
+import * as THREE from 'three';
+
+const W = 1.3, L = 2.4, TOP = 0.82;               // blat: szerokość (x), długość (z), wysokość
+const PR = 0.055, MR = 0.085, GOAL = 0.24;         // promień krążka, promień łopatki, pół-szerokość bramki
+const HW = W / 2 - 0.05, HL = L / 2 - 0.05;        // pole gry wewnątrz band
+const WIN = 7, MAXV = 7, MALLET_V = 10, E = 0.9;
+const COL = { a: 0x30e0ff, b: 0xff4fc8 };
+
+function fieldTex() {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 480;
+  const g = c.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, 0, 480);
+  gr.addColorStop(0, '#e8f6ff'); gr.addColorStop(0.5, '#ffffff'); gr.addColorStop(1, '#e8f6ff');
+  g.fillStyle = gr; g.fillRect(0, 0, 256, 480);
+  g.fillStyle = 'rgba(40,70,110,.28)';                       // dziurki, z których leci powietrze
+  for (let y = 8; y < 480; y += 14) for (let x = 8 + ((y / 14) % 2) * 7; x < 256; x += 14) g.fillRect(x, y, 2, 2);
+  g.lineWidth = 5;
+  g.strokeStyle = '#e8203c'; g.beginPath(); g.moveTo(0, 240); g.lineTo(256, 240); g.stroke();
+  g.beginPath(); g.arc(128, 240, 46, 0, Math.PI * 2); g.stroke();
+  g.strokeStyle = '#1e6cff';
+  for (const y of [120, 360]) { g.beginPath(); g.moveTo(0, y); g.lineTo(256, y); g.stroke(); }
+  g.strokeStyle = '#ff4fc8'; g.beginPath(); g.arc(128, 0, 56, 0, Math.PI); g.stroke();
+  g.strokeStyle = '#30c0ff'; g.beginPath(); g.arc(128, 480, 56, Math.PI, Math.PI * 2); g.stroke();
+  g.fillStyle = 'rgba(30,60,140,.18)'; g.font = 'bold 26px "Comic Sans MS", sans-serif'; g.textAlign = 'center';
+  g.fillText('MAGIC BEACH', 128, 205); g.fillText('AIR HOCKEY', 128, 292);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+
+export class AirHockey {
+  // net: Net (send, myId), getNick(): własny nick, mute: bez dźwięku
+  constructor(scene, world, net, getNick, mute) {
+    this.scene = scene; this.world = world; this.net = net; this.getNick = getNick; this.mute = mute;
+    this.tables = [];
+    this.me = null;                       // { tb, side } gdy stoję przy stole
+    this.pointer = new THREE.Vector2(0, -0.3);
+    this.ray = new THREE.Raycaster();
+    this.plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -(TOP + 0.015));
+    this.sendT = 0;
+    // co 1,5 s potwierdzenie miejsca (timer, nie klatka — karta w tle też się odzywa; nowi gracze dowiedzą się, kto gra)
+    setInterval(() => { if (this.me) this.sendSeat(this.tables[this.me.tb], this.me.side, 1); }, 1500);
+    const setP = (e) => this.pointer.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+    addEventListener('pointermove', setP);
+    addEventListener('pointerdown', setP);
+  }
+
+  addTable(x, z) {
+    const root = new THREE.Group(); root.position.set(x, 0, z); this.scene.add(root);
+    const lam = (color, extra = {}) => new THREE.MeshLambertMaterial({ color, ...extra });
+    const box = (w, h, d, m, px, py, pz) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(px, py, pz); root.add(o); return o; };
+    const cab = lam(0x1a1840), chrome = lam(0xd8dde8), rail = lam(0xf4f4f8);
+    box(W + 0.16, 0.42, L + 0.16, cab, 0, TOP - 0.23, 0);                       // skrzynia
+    for (const s of [-1, 1]) {                                                    // neonowe paski po bokach
+      box(0.02, 0.05, L + 0.1, new THREE.MeshBasicMaterial({ color: s < 0 ? COL.a : COL.b }), s * (W / 2 + 0.09), TOP - 0.12, 0);
+      box(W + 0.1, 0.05, 0.02, new THREE.MeshBasicMaterial({ color: s > 0 ? COL.a : COL.b }), 0, TOP - 0.12, s * (L / 2 + 0.09));
+    }
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(0.1, TOP - 0.44, 0.1, chrome, sx * (W / 2 - 0.05), (TOP - 0.44) / 2, sz * (L / 2 - 0.1));
+    box(W - 0.1, 0.06, L - 0.3, cab, 0, 0.18, 0);                                // poprzeczka przy ziemi
+    const field = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.1, L - 0.1), new THREE.MeshBasicMaterial({ map: fieldTex() }));
+    field.rotation.x = -Math.PI / 2; field.position.y = TOP + 0.001; root.add(field);
+    // bandy (w końcach przerwa na bramkę)
+    for (const s of [-1, 1]) box(0.05, 0.07, L, rail, s * (W / 2 - 0.025), TOP + 0.035, 0);
+    const endW = W / 2 - GOAL;
+    for (const s of [-1, 1]) for (const sx of [-1, 1]) box(endW, 0.07, 0.05, rail, sx * (GOAL + endW / 2), TOP + 0.035, s * (L / 2 - 0.025));
+    for (const s of [-1, 1]) box(GOAL * 2, 0.02, 0.06, lam(0x050510), 0, TOP - 0.005, s * (L / 2 - 0.03));   // szczelina bramki
+    // tablica wyników na dwóch słupkach, dwustronna
+    for (const s of [-1, 1]) box(0.05, TOP + 1.0, 0.05, chrome, s * (W / 2 + 0.12), (TOP + 1.0) / 2, 0);   // słupki aż do poprzeczki
+    box(W + 0.3, 0.05, 0.06, chrome, 0, TOP + 0.98, 0);
+    const sc = document.createElement('canvas'); sc.width = 512; sc.height = 160;
+    const st = new THREE.CanvasTexture(sc); st.colorSpace = THREE.SRGBColorSpace;
+    box(1.12, 0.4, 0.06, cab, 0, TOP + 1.2, 0);
+    for (const s of [-1, 1]) {
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(1.08, 0.36), new THREE.MeshBasicMaterial({ map: st }));
+      p.position.set(0, TOP + 1.2, s * 0.035); if (s < 0) p.rotation.y = Math.PI; root.add(p);
+    }
+    // krążek i łopatki
+    const puck = new THREE.Group();
+    const pm = new THREE.Mesh(new THREE.CylinderGeometry(PR, PR, 0.02, 20), lam(0xe8203c));
+    const pr = new THREE.Mesh(new THREE.CylinderGeometry(PR * 0.6, PR * 0.6, 0.021, 20), lam(0xffffff));
+    puck.add(pm, pr); puck.position.y = TOP + 0.011; root.add(puck);
+    const mallet = (color) => {
+      const g = new THREE.Group(), m = lam(color, { emissive: color, emissiveIntensity: 0.25 });
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(MR, MR * 1.02, 0.03, 24), m); base.position.y = 0.015;
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(MR * 0.75, 0.012, 6, 24), lam(0xffffff)); ring.rotation.x = Math.PI / 2; ring.position.y = 0.032;
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.035, 0.07, 12), m); stem.position.y = 0.065;
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.042, 14, 10), m); knob.position.y = 0.11;
+      g.add(base, ring, stem, knob); g.position.y = TOP; root.add(g); return g;
+    };
+    const t = {
+      i: this.tables.length, root, x, z, puck, scoreTex: st, scoreCanvas: sc, scoreKey: '',
+      mallets: { a: mallet(COL.a), b: mallet(COL.b) },
+      seats: { a: null, b: null },        // { id, nick, seen }
+      // stan meczu (liczony u gracza A, u reszty z sieci)
+      p: new THREE.Vector2(0, 0), v: new THREE.Vector2(), m: { a: new THREE.Vector2(0, HL * 0.7), b: new THREE.Vector2(0, -HL * 0.7) },
+      mv: { a: new THREE.Vector2(), b: new THREE.Vector2() }, target: { a: new THREE.Vector2(0, HL * 0.7), b: new THREE.Vector2(0, -HL * 0.7) },
+      sa: 0, sb: 0, ph: 'wait', pt: 0, stAt: 0, show: new THREE.Vector2(),
+    };
+    this.world.addBox(x - W / 2 - 0.12, 0, z - L / 2 - 0.1, x + W / 2 + 0.12, TOP + 0.08, z + L / 2 + 0.1);
+    this.tables.push(t);
+    this.drawScore(t);
+    return t;
+  }
+
+  // ---------- strony stołu ----------
+  standPos(t, side) { return new THREE.Vector3(t.x, 0, t.z + (side === 'a' ? 1 : -1) * (L / 2 + 0.38)); }
+  standFacing(side) { return side === 'a' ? Math.PI : 0; }
+  myId() { return this.net.myId || 'local'; }
+  promptFor(t, side) {
+    const s = t.seats[side];
+    if (!s) return '[E] Zagraj w air hockey';
+    return `Gra: ${s.nick}`;
+  }
+  sit(t, side) {
+    if (this.me || (t.seats[side] && t.seats[side].id !== this.myId())) return false;
+    t.seats[side] = { id: this.myId(), nick: this.getNick(), seen: performance.now() };
+    this.me = { tb: t.i, side };
+    t.target[side].set(0, (side === 'a' ? 1 : -1) * HL * 0.7);
+    this.sendSeat(t, side, 1);
+    document.exitPointerLock?.();
+    document.body.classList.add('title-mode');   // input.js: w tym trybie klik nie łapie kursora (łopatka chodzi za myszą)
+    return true;
+  }
+  leave() {
+    if (!this.me) return;
+    const t = this.tables[this.me.tb], side = this.me.side;
+    t.seats[side] = null;
+    this.sendSeat(t, side, 0);
+    this.me = null;
+    document.body.classList.remove('title-mode');
+  }
+  sendSeat(t, side, on) { this.net.send?.({ t: 'ah', k: 'seat', tb: t.i, s: side, on, n: this.getNick() }); }
+
+  // ---------- sieć ----------
+  onMsg(d) {
+    const t = this.tables[d.tb];
+    if (!t || d.id === this.myId()) return;
+    if (d.k === 'seat') {
+      const side = d.s === 'a' ? 'a' : 'b';
+      if (!d.on) { if (t.seats[side]?.id === d.id) t.seats[side] = null; return; }
+      if (this.me && this.me.tb === t.i && this.me.side === side) {
+        if (String(d.id) < String(this.myId())) this.leave(); else return;   // dwóch naraz na jedno miejsce: zostaje mniejsze id
+      }
+      t.seats[side] = { id: d.id, nick: String(d.n || 'Gracz').slice(0, 16), seen: performance.now() };
+    } else if (d.k === 'm') {
+      if (t.seats.b?.id === d.id) t.target.b.set(+d.x || 0, +d.z || 0);
+    } else if (d.k === 'st') {
+      if (t.seats.a?.id !== d.id || this.isAuth(t)) return;
+      const prevV = t.v.clone();
+      t.p.set(d.px, d.pz); t.v.set(d.vx, d.vz); t.stAt = performance.now();
+      if (!(this.me && this.me.tb === t.i && this.me.side === 'a')) t.m.a.set(d.ax, d.az);
+      if (!(this.me && this.me.tb === t.i && this.me.side === 'b')) t.m.b.set(d.bx, d.bz);
+      if (t.ph === 'play' && d.ph === 'play' && prevV.lengthSq() + t.v.lengthSq() > 0.05 && prevV.dot(t.v) < prevV.lengthSq() * 0.6) this.sfx(t, 'hit');
+      if (d.sa + d.sb > t.sa + t.sb) this.sfx(t, 'goal');
+      t.sa = d.sa; t.sb = d.sb; t.ph = d.ph; t.pt = d.pt;
+    }
+  }
+  onLeave(id) { for (const t of this.tables) for (const s of ['a', 'b']) if (t.seats[s]?.id === id) t.seats[s] = null; }
+  reset() { for (const t of this.tables) t.seats = { a: null, b: null }; if (this.me) { const m = this.me; this.me = null; this.sit(this.tables[m.tb], m.side); } }
+  isAuth(t) { return this.me && this.me.tb === t.i && this.me.side === 'a'; }
+
+  // ---------- klatka ----------
+  update(dt, camera) {
+    const now = performance.now();
+    for (const t of this.tables) {
+      for (const s of ['a', 'b']) {
+        const seat = t.seats[s];
+        if (!seat) continue;
+        if (seat.id === this.myId()) seat.seen = now;
+        else if (now - seat.seen > 5000) t.seats[s] = null;   // ktoś zniknął bez pożegnania
+      }
+      if (this.me && this.me.tb === t.i) this.aim(t, camera, dt);
+      if (this.isAuth(t)) this.simulate(t, dt);
+      else this.follow(t, dt);
+      this.draw(t, dt);
+    }
+    if (this.me && (this.sendT += dt) > 1 / 30) {
+      this.sendT = 0;
+      const t = this.tables[this.me.tb], r = (v) => Math.round(v * 1000) / 1000;
+      if (this.isAuth(t)) this.net.send?.({ t: 'ah', k: 'st', tb: t.i, px: r(t.p.x), pz: r(t.p.y), vx: r(t.v.x), vz: r(t.v.y), ax: r(t.m.a.x), az: r(t.m.a.y), bx: r(t.m.b.x), bz: r(t.m.b.y), sa: t.sa, sb: t.sb, ph: t.ph, pt: r(t.pt) });
+      else this.net.send?.({ t: 'ah', k: 'm', tb: t.i, x: r(t.m.b.x), z: r(t.m.b.y) });
+    }
+  }
+
+  // łopatka gracza: punkt pod kursorem/palcem na blacie, tylko własna połowa
+  aim(t, camera, dt) {
+    const side = this.me.side, sg = side === 'a' ? 1 : -1;
+    this.ray.setFromCamera(this.pointer, camera);
+    const hit = new THREE.Vector3();
+    if (!this.ray.ray.intersectPlane(this.plane, hit)) return;
+    const lx = THREE.MathUtils.clamp(hit.x - t.x, -HW + MR, HW - MR);
+    const lz = THREE.MathUtils.clamp((hit.z - t.z) * sg, MR, HL - MR) * sg;
+    t.target[side].set(lx, lz);
+    if (!this.isAuth(t)) this.moveMallet(t, side, dt);   // u gracza B łopatka rusza się od razu (bez czekania na sieć)
+  }
+  moveMallet(t, side, dt) {
+    const m = t.m[side], d = t.target[side].clone().sub(m), max = MALLET_V * dt;
+    if (d.length() > max) d.setLength(max);
+    t.mv[side].copy(d).divideScalar(Math.max(dt, 1e-4));
+    m.add(d);
+  }
+
+  simulate(t, dt) {
+    const seated = t.seats.a && t.seats.b;
+    if (!seated) { t.ph = 'wait'; t.sa = t.sb = 0; t.p.set(0, 0); t.v.set(0, 0); }
+    else if (t.ph === 'wait') { t.ph = 'count'; t.pt = 3; t.sa = t.sb = 0; t.p.set(0, 0); t.v.set(0, 0); }
+    const old = { a: t.m.a.clone(), b: t.m.b.clone() };
+    this.moveMallet(t, 'a', dt); this.moveMallet(t, 'b', dt);
+    const now = { a: t.m.a.clone(), b: t.m.b.clone() };
+    if (t.ph === 'count' || t.ph === 'goal' || t.ph === 'win') {
+      t.pt -= dt;
+      if (t.pt <= 0) {
+        if (t.ph === 'win') { t.ph = 'count'; t.pt = 3; t.sa = t.sb = 0; t.p.set(0, 0); t.v.set(0, 0); }
+        else t.ph = 'play';
+      }
+    }
+    if (t.ph !== 'play') return;
+    const n = Math.max(1, Math.ceil(dt * 240)), h = dt / n, mp = new THREE.Vector2();
+    for (let i = 1; i <= n; i++) {
+      t.p.addScaledVector(t.v, h);
+      if (Math.abs(t.p.x) > HW - PR) { t.p.x = Math.sign(t.p.x) * (HW - PR); t.v.x *= -E; this.sfx(t, 'wall'); }
+      if (Math.abs(t.p.y) > HL - PR) {
+        if (Math.abs(t.p.x) < GOAL - PR * 0.3) {
+          if (Math.abs(t.p.y) > HL + PR) { this.goal(t, t.p.y > 0 ? 'b' : 'a'); return; }
+        } else { t.p.y = Math.sign(t.p.y) * (HL - PR); t.v.y *= -E; this.sfx(t, 'wall'); }
+      }
+      for (const s of ['a', 'b']) {
+        mp.lerpVectors(old[s], now[s], i / n);
+        const dx = t.p.x - mp.x, dz = t.p.y - mp.y, d = Math.hypot(dx, dz);
+        if (d >= PR + MR || d < 1e-6) continue;
+        const nx = dx / d, nz = dz / d;
+        t.p.set(mp.x + nx * (PR + MR), mp.y + nz * (PR + MR));
+        const vn = (t.v.x - t.mv[s].x) * nx + (t.v.y - t.mv[s].y) * nz;
+        if (vn < 0) { t.v.x -= (1 + E) * vn * nx; t.v.y -= (1 + E) * vn * nz; this.sfx(t, 'hit'); }
+      }
+      if (t.v.length() > MAXV) t.v.setLength(MAXV);
+      t.v.multiplyScalar(Math.exp(-0.25 * h));   // poduszka powietrzna: prawie bez tarcia
+    }
+  }
+  goal(t, scorer) {
+    if (scorer === 'a') t.sa++; else t.sb++;
+    this.sfx(t, 'goal');
+    t.v.set(0, 0);
+    t.p.set(0, (scorer === 'a' ? -1 : 1) * 0.35);   // krążek dostaje ten, kto stracił gola
+    if (t.sa >= WIN || t.sb >= WIN) { t.ph = 'win'; t.pt = 5; } else { t.ph = 'goal'; t.pt = 1.2; }
+  }
+  // widzowie i gracz B: krążek z ostatniego stanu, przesunięty o czas, który minął
+  follow(t, dt) {
+    if (!t.seats.a) { t.ph = 'wait'; t.p.set(0, 0); t.v.set(0, 0); t.sa = t.sb = 0; }
+    const age = Math.min(0.15, (performance.now() - t.stAt) / 1000);
+    const px = THREE.MathUtils.clamp(t.p.x + t.v.x * age, -HW + PR, HW - PR), pz = t.p.y + t.v.y * age;
+    t.show.x += (px - t.show.x) * Math.min(1, dt * 20); t.show.y += (pz - t.show.y) * Math.min(1, dt * 20);
+  }
+
+  draw(t, dt) {
+    const p = this.isAuth(t) ? t.p : t.show;
+    t.puck.position.set(p.x, TOP + 0.011, p.y);
+    t.puck.visible = Math.abs(p.y) < HL + PR * 2 && t.ph !== 'wait';
+    for (const s of ['a', 'b']) {
+      const g = t.mallets[s], m = t.m[s];
+      g.position.x += (m.x - g.position.x) * Math.min(1, dt * 30);
+      g.position.z += (m.y - g.position.z) * Math.min(1, dt * 30);
+      g.visible = !!t.seats[s];
+    }
+    this.drawScore(t);
+  }
+  drawScore(t) {
+    const na = t.seats.a?.nick || '—', nb = t.seats.b?.nick || '—';
+    let mid = `${t.sa} : ${t.sb}`;
+    if (t.ph === 'wait') mid = 'CZEKAM...';
+    else if (t.ph === 'count') mid = String(Math.max(1, Math.ceil(t.pt)));
+    else if (t.ph === 'goal') mid = `GOL! ${t.sa}:${t.sb}`;
+    else if (t.ph === 'win') mid = `WYGRYWA ${t.sa > t.sb ? na : nb}!`;
+    const key = na + '|' + nb + '|' + mid;
+    if (key === t.scoreKey) return;
+    t.scoreKey = key;
+    const g = t.scoreCanvas.getContext('2d');
+    g.fillStyle = '#07061a'; g.fillRect(0, 0, 512, 160);
+    g.strokeStyle = '#ffe14a'; g.lineWidth = 6; g.strokeRect(4, 4, 504, 152);
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    const txt = (s, x, y, size, color) => { g.font = `bold ${size}px "Comic Sans MS", sans-serif`; g.lineWidth = size / 6; g.strokeStyle = '#000'; g.strokeText(s, x, y); g.fillStyle = color; g.fillText(s, x, y); };
+    txt(na.slice(0, 10), 128, 38, 30, '#30e0ff');
+    txt(nb.slice(0, 10), 384, 38, 30, '#ff4fc8');
+    txt(mid, 256, 108, mid.length > 9 ? 40 : 64, '#ffe14a');
+    t.scoreTex.needsUpdate = true;
+  }
+
+  // kamera gracza: za własną bramką, nad stołem
+  camera(camera) {
+    const t = this.tables[this.me.tb], sg = this.me.side === 'a' ? 1 : -1;
+    camera.position.set(t.x, TOP + 1.35, t.z + sg * (L / 2 + 0.75));
+    camera.lookAt(t.x, TOP, t.z - sg * 0.35);
+  }
+
+  // krótkie dźwięki (WebAudio), tylko gdy kamera blisko stołu
+  sfx(t, kind) {
+    if (this.mute || (this.ear && Math.hypot(this.ear.x - t.x, this.ear.z - t.z) > 9)) return;   // ear = pozycja gracza (main.js)
+    try {
+      const ctx = this.ctx || (this.ctx = new (window.AudioContext || window.webkitAudioContext)());
+      if (ctx.state === 'suspended') ctx.resume();
+      const now = ctx.currentTime;
+      if (kind !== 'goal' && this.lastSfx && now - this.lastSfx < 0.04) return;
+      this.lastSfx = now;
+      const notes = kind === 'goal' ? [[660, 0], [880, 0.1], [1320, 0.2]] : [[kind === 'hit' ? 950 : 520, 0]];
+      for (const [f, at] of notes) {
+        const o = ctx.createOscillator(), gn = ctx.createGain();
+        o.type = kind === 'goal' ? 'square' : 'triangle'; o.frequency.value = f;
+        gn.gain.setValueAtTime(kind === 'goal' ? 0.08 : 0.16, now + at);
+        gn.gain.exponentialRampToValueAtTime(0.001, now + at + (kind === 'goal' ? 0.18 : 0.06));
+        o.connect(gn).connect(ctx.destination); o.start(now + at); o.stop(now + at + 0.2);
+      }
+    } catch { /* brak dźwięku */ }
+  }
+}
