@@ -20,22 +20,22 @@
   #vol-icon { cursor: pointer; }
   #prompt {
     position: fixed; bottom: 30px; right: 30px; color: #000; font: bold 15px "Comic Sans MS", "Comic Sans", cursive; display: none; cursor: pointer;
-    background: #fff; border: 4px solid #000; border-radius: 14px 6px 16px 8px / 8px 14px 6px 15px; padding: 6px 14px; filter: url(#bb-rys-panel);
+    background: rgba(0,0,0,.3); color: #fff; -webkit-text-stroke: 2px #000; paint-order: stroke fill; border: 3px solid rgba(0,0,0,.75); border-radius: 14px 6px 16px 8px / 8px 14px 6px 15px; padding: 6px 14px; filter: url(#bb-rys-panel);
   }
   /* start: czarny ekran, „NICK” Comic Sansem, Enter = do gry */
-  /* stałe okienko czatu po lewej, w stylu paska ekwipunku (białe pola, gruba czarna „krzywa” ramka jak w Paincie, żółty nagłówek) */
+  /* stałe okienko czatu po lewej: półprzezroczyste, dyskretne (ciemne szkło, cienka czarna „krzywa” ramka, białe napisy z obrysem) */
   #chat-panel { position: fixed; left: 12px; bottom: 14px; width: min(300px, 60vw); z-index: 20; font-family: "Comic Sans MS", "Comic Sans", cursive;
-    background: #fff; border: 4px solid #000; border-radius: 14px 6px 16px 8px / 8px 14px 6px 15px; overflow: hidden; filter: url(#bb-rys-panel); }
-  #chat-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 10px; background: #ffd23a; border-bottom: 4px solid #000; cursor: pointer; }
-  #chat-head .t { font-weight: bold; font-size: 17px; color: #000; letter-spacing: 1px; }
-  #chat-open { font: bold 13px "Comic Sans MS", "Comic Sans", cursive; color: #000; background: #fff; border: 3px solid #000; border-radius: 10px 5px 12px 6px / 6px 10px 5px 11px; padding: 2px 10px; cursor: pointer; }
-  #chat-open:hover { background: #ffd23a; transform: rotate(-3deg); }
-  #chat-log { max-height: 128px; overflow-y: auto; padding: 5px 10px; font-size: 14px; line-height: 1.3; color: #000; scrollbar-width: thin; }
-  #chat-log:empty::before { content: 'Jeszcze cicho… napisz coś!'; opacity: .5; }
-  #chat-log b { color: #000; }
-  #chat-box { display: none; padding: 5px; border-top: 3px solid #000; background: #fff; }
-  #chat-box input { font: bold 15px "Comic Sans MS", "Comic Sans", cursive; width: 100%; box-sizing: border-box; padding: 4px 8px; background: #ffd23a; color: #000; border: 3px solid #000; border-radius: 10px 5px 12px 6px / 6px 10px 5px 11px; outline: none; }
-  #chat-box input::placeholder { color: #555; font-weight: normal; }
+    background: rgba(0,0,0,.28); border: 3px solid rgba(0,0,0,.75); border-radius: 14px 6px 16px 8px / 8px 14px 6px 15px; overflow: hidden; filter: url(#bb-rys-panel); }
+  #chat-head { display: flex; align-items: center; justify-content: space-between; padding: 3px 10px; background: rgba(0,0,0,.25); border-bottom: 2px solid rgba(0,0,0,.6); cursor: pointer; }
+  #chat-head .t { font-weight: bold; font-size: 15px; color: #fff; letter-spacing: 2px; -webkit-text-stroke: 3px #000; paint-order: stroke fill; opacity: .9; }
+  #chat-open { font: bold 12px "Comic Sans MS", "Comic Sans", cursive; color: #fff; background: rgba(0,0,0,.35); border: 2px solid rgba(0,0,0,.8); border-radius: 10px 5px 12px 6px / 6px 10px 5px 11px; padding: 2px 10px; cursor: pointer; -webkit-text-stroke: 2px #000; paint-order: stroke fill; }
+  #chat-open:hover { background: rgba(0,0,0,.6); transform: rotate(-3deg); }
+  #chat-log { max-height: 128px; overflow-y: auto; padding: 5px 10px; font-size: 14px; line-height: 1.3; color: #fff; text-shadow: 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000; scrollbar-width: thin; }
+  #chat-log:empty::before { content: 'Jeszcze cicho… napisz coś!'; opacity: .55; }
+  #chat-log b { color: #ddd; }
+  #chat-box { display: none; padding: 5px; border-top: 2px solid rgba(0,0,0,.6); }
+  #chat-box input { font: bold 15px "Comic Sans MS", "Comic Sans", cursive; width: 100%; box-sizing: border-box; padding: 4px 8px; background: rgba(0,0,0,.45); color: #fff; border: 2px solid rgba(0,0,0,.8); border-radius: 10px 5px 12px 6px / 6px 10px 5px 11px; outline: none; }
+  #chat-box input::placeholder { color: #bbb; font-weight: normal; }
   #vape-pink { position: fixed; inset: 0; pointer-events: none; opacity: 0; z-index: 2; mix-blend-mode: screen;
     background: radial-gradient(ellipse at center, rgba(255,120,200,.35) 0%, rgba(255,80,190,.55) 60%, rgba(220,40,170,.8) 100%); }
   #nick-box { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: #000;
