@@ -1,28 +1,28 @@
 // Magic Beach Motel — samodzielna strona z gry „Dom” (prośba #143): sam motel z basenem, pokój 207 tylko oknem,
 // telewizor z filmem, multiplayer po nicku. Moduły skopiowane z game/js (bez zmian poza models.js i worlds/motel.js).
 import * as THREE from 'three';
-import { World } from './world.js?v=2612102355';
-import { createCharacter } from './character.js?v=2612102355';
-import { Player } from './player.js?v=2612102355';
-import { GameCamera } from './camera.js?v=2612102355';
-import { Input } from './input.js?v=2612102355';
-import { TouchControls } from './touch.js?v=2612102355';
-import { buildMotelWorld } from './worlds/motel.js?v=2612102355';
-import { Music } from './music.js?v=2612102355';
-import { Dust } from './dust.js?v=2612102355';
-import { Net } from './net.js?v=2612102355';
-import { RemotePlayers } from './remote.js?v=2612102355';
-import { Footsteps } from './footsteps.js?v=2612102355';
-import { SplashFX } from './splash.js?v=2612102355';
-import { bbUi } from './bbui.js?v=2612102355';
-import { Smoke } from './bong.js?v=2612102355';
-import { ITEMS } from './items.js?v=2612102355';
-import { setNick } from './remote.js?v=2612102355';
-import { AirHockey } from './airhockey.js?v=2612102355';
-import { Voice } from './voice.js?v=2612102355';
-import { VendingMachine } from './vending.js?v=2612102355';
-import { Inventory } from './inventory.js?v=2612102355';
-import { SnackEater, SNACKS, holdInHand } from './snacks.js?v=2612102355';
+import { World } from './world.js?v=2612110001';
+import { createCharacter } from './character.js?v=2612110001';
+import { Player } from './player.js?v=2612110001';
+import { GameCamera } from './camera.js?v=2612110001';
+import { Input } from './input.js?v=2612110001';
+import { TouchControls } from './touch.js?v=2612110001';
+import { buildMotelWorld } from './worlds/motel.js?v=2612110001';
+import { Music } from './music.js?v=2612110001';
+import { Dust } from './dust.js?v=2612110001';
+import { Net } from './net.js?v=2612110001';
+import { RemotePlayers } from './remote.js?v=2612110001';
+import { Footsteps } from './footsteps.js?v=2612110001';
+import { SplashFX } from './splash.js?v=2612110001';
+import { bbUi } from './bbui.js?v=2612110001';
+import { Smoke } from './bong.js?v=2612110001';
+import { ITEMS } from './items.js?v=2612110001';
+import { setNick } from './remote.js?v=2612110001';
+import { AirHockey } from './airhockey.js?v=2612110001';
+import { Voice } from './voice.js?v=2612110001';
+import { VendingMachine } from './vending.js?v=2612110001';
+import { Inventory } from './inventory.js?v=2612110001';
+import { SnackEater, SNACKS, holdInHand } from './snacks.js?v=2612110001';
 
 // czcionka (Comic Sans / Comic Neue na telefonie) musi być gotowa, zanim gra narysuje napisy na canvasie (nicki, tablice, podpowiedzi)
 try { await Promise.race([Promise.all(['400 20px "Comic Sans MS"', '700 20px "Comic Sans MS"'].map((f) => document.fonts.load(f))), new Promise((r) => setTimeout(r, 2500))]); } catch { /* bez czekania */ }
@@ -366,6 +366,24 @@ const net = new Net({
 addEventListener('beforeunload', () => net.leave(true));
 
 // ---------- czat głosowy (proximity): przycisk „Mikrofon” / klawisz V ----------
+// ikonka nad głową gracza, który właśnie mówi: dymek z narysowanym mikrofonem i falami dźwięku (w stylu gry)
+const talkTex = (() => {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 128; const g = c.getContext('2d');
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  g.fillStyle = '#000'; g.beginPath(); g.roundRect(14, 14, 104, 88, 26); g.fill(); g.beginPath(); g.moveTo(50, 98); g.lineTo(64, 124); g.lineTo(78, 98); g.fill();
+  g.fillStyle = '#ffffff'; g.beginPath(); g.roundRect(10, 8, 104, 88, 24); g.fill(); g.beginPath(); g.moveTo(48, 92); g.lineTo(60, 116); g.lineTo(74, 92); g.fill();
+  g.strokeStyle = '#000'; g.lineWidth = 6; g.beginPath(); g.roundRect(10, 8, 104, 88, 24); g.stroke();
+  g.fillStyle = '#5fe07a'; g.beginPath(); g.roundRect(50, 22, 24, 40, 12); g.fill(); g.stroke();   // mikrofon
+  g.beginPath(); g.arc(62, 54, 20, 0.15 * Math.PI, 0.85 * Math.PI); g.stroke(); g.beginPath(); g.moveTo(62, 74); g.lineTo(62, 84); g.stroke();
+  g.lineWidth = 5; for (const s of [-1, 1]) for (const r of [30, 40]) { g.beginPath(); g.arc(62, 42, r, s > 0 ? -0.3 : Math.PI - 0.3 + 0.6 - 0.3, s > 0 ? 0.3 : Math.PI + 0.3); g.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+function setTalkIcon(root, on, t) {
+  let s = root.userData.talk;
+  if (!s) { if (!on) return; s = root.userData.talk = new THREE.Sprite(new THREE.SpriteMaterial({ map: talkTex, depthTest: false, transparent: true })); s.renderOrder = 11; root.add(s); }
+  s.visible = on;
+  if (on) { const k = 0.42 + Math.sin(t * 14) * 0.03; s.scale.set(k, k, 1); s.position.set(0, 2.55, 0); }
+}
 var voice = new Voice(net, remotes, () => player.pos);
 window.__voice = voice;
 const micBtn = document.createElement('button'); micBtn.id = 'mic-btn'; micBtn.textContent = 'Mikrofon: wył.'; document.body.append(micBtn);
@@ -637,6 +655,8 @@ function frame() {
   remotes.update(dt, t, 'motel');
   updateRemoteVapes(dt);
   voice.update();
+  for (const [id, r] of remotes.map) setTalkIcon(r.model.root, voice.speaking.has(id), t);
+  setTalkIcon(model.root, voice.meSpeaking, t);
   micBtn.style.display = nickBox.isConnected ? 'none' : '';
   for (const id of ah.hiddenIds()) { const r = remotes.map.get(id); if (r) r.model.root.visible = false; }   // gracze z innych lobby air hockeya
   netTick(dt);

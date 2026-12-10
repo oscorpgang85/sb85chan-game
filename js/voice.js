@@ -10,8 +10,27 @@ export class Voice {
     this.stream = null;          // mój mikrofon
     this.out = new Map();        // id gracza → MediaConnection (moje połączenie z moim głosem)
     this.inc = new Map();        // id gracza → { audio, call }
-    this.speaking = new Set();
+    this.speaking = new Set();   // kto teraz mówi (poziom głosu) → ikonka nad głową
+    this.meSpeaking = false;
+    this.ctx = null; this.myAn = null; this.buf = new Float32Array(512);
   }
+  // analizator poziomu dźwięku (do ikonki „mówi”)
+  analyser(stream) {
+    try {
+      this.ctx = this.ctx || new (window.AudioContext || window.webkitAudioContext)();
+      if (this.ctx.state === 'suspended') this.ctx.resume();
+      const an = this.ctx.createAnalyser(); an.fftSize = 512;
+      this.ctx.createMediaStreamSource(stream).connect(an);
+      return { an, hold: 0 };
+    } catch { return null; }
+  }
+  level(a) {
+    if (!a) return 0;
+    a.an.getFloatTimeDomainData(this.buf);
+    let s = 0; for (let i = 0; i < this.buf.length; i++) s += this.buf[i] * this.buf[i];
+    return Math.sqrt(s / this.buf.length);
+  }
+  talking(a, now) { if (this.level(a) > 0.02) a.hold = now + 350; return !!a && a.hold > now; }
   get on() { return !!this.stream; }
 
   async toggle() {
@@ -19,6 +38,7 @@ export class Voice {
     try {
       this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
     } catch { this.stream = null; return null; }   // brak zgody / brak mikrofonu
+    this.myAn = this.analyser(this.stream);
     for (const id of this.remotes.map.keys()) this.callTo(id);
     return true;
   }
@@ -26,7 +46,7 @@ export class Voice {
     for (const c of this.out.values()) try { c.close(); } catch { /* już zamknięte */ }
     this.out.clear();
     this.stream?.getTracks().forEach((t) => t.stop());
-    this.stream = null;
+    this.stream = null; this.myAn = null; this.meSpeaking = false;
   }
   callTo(id) {
     const peer = this.net.peer;
@@ -50,7 +70,7 @@ export class Voice {
       const audio = Object.assign(document.createElement('audio'), { autoplay: true, playsInline: true });
       audio.srcObject = st; audio.volume = 0; document.body.append(audio);
       audio.play().catch(() => { /* odtworzy się po pierwszym dotknięciu ekranu */ });
-      this.inc.set(id, { audio, call, st });
+      this.inc.set(id, { audio, call, st, a: this.analyser(st) });
     });
     const drop = () => { const e = this.inc.get(id); if (e && e.call === call) { e.audio.remove(); this.inc.delete(id); } };
     call.on('close', drop); call.on('error', drop);
@@ -61,12 +81,14 @@ export class Voice {
     const e = this.inc.get(id); if (e) { e.audio.remove(); try { e.call.close(); } catch { /* */ } this.inc.delete(id); }
   }
   reset() { for (const id of [...this.out.keys(), ...this.inc.keys()]) this.onLeave(id); if (this.stream) setTimeout(() => { for (const id of this.remotes.map.keys()) this.callTo(id); }, 1500); }
-  resume() { for (const e of this.inc.values()) if (e.audio.paused) e.audio.play().catch(() => {}); }
+  resume() { for (const e of this.inc.values()) if (e.audio.paused) e.audio.play().catch(() => {}); if (this.ctx?.state === 'suspended') this.ctx.resume(); }
 
   // co klatkę: głośność wg odległości (pełna do 2,5 m, cisza od 14 m)
   update() {
     const me = this.getPos();
     this.speaking.clear();
+    const now = performance.now();
+    this.meSpeaking = !!this.stream && this.talking(this.myAn, now);
     for (const [id, e] of this.inc) {
       const r = this.remotes.map.get(id);
       let v = 0;
@@ -75,7 +97,7 @@ export class Voice {
         v = Math.pow(Math.max(0, Math.min(1, 1 - (d - FULL) / (RANGE - FULL))), 1.6);
       }
       e.audio.volume = v;
-      if (v > 0.02) this.speaking.add(id);
+      if (this.talking(e.a, now)) this.speaking.add(id);   // ikonka niezależnie od odległości (widać, kto mówi)
     }
     // jeśli ktoś ma włączony mikrofon, a jeszcze do niego nie dzwoniłem (np. po zmianie hosta) — dzwonię
     if (this.stream && (this.chk = (this.chk || 0) + 1) % 120 === 0) for (const id of this.remotes.map.keys()) this.callTo(id);
