@@ -2,7 +2,7 @@
 // przekazuje dane między graczami. Pod duży ruch: stany graczy zbiera i co 1/8 s wysyła każdemu jedną paczkę z najbliższymi
 // (maks. 24 postacie, tylko te, które się zmieniły, dalekie rzadziej). Czat, automat i TV idą do wszystkich, air hockey
 // tylko do graczy w pobliżu stołu. Zegar w Workerze, żeby karta w tle nie zwalniała.
-import { PREFIX } from './net.js?v=2612112000';
+import { PREFIX } from './net.js?v=2612112100';
 
 const ID = PREFIX + 'SERVER', MAX = 150, TICK = 125, NEAR = 12, VIEW = 24, KEEP = 1500;
 const ui = (t) => { document.getElementById('st').textContent = t; };

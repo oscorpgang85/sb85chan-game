@@ -1,8 +1,8 @@
 // Postacie ze Świata Mięsa: zmutowane muskularne szczury i kasjer — człowiek-mumia-palec.
 import * as THREE from 'three';
-import { canvasTexture } from '../textures.js?v=2612112000';
-import { makeVape } from '../items.js?v=2612112000';
-import { saPerson, saHandY } from '../peds.js?v=2612112000';
+import { canvasTexture } from '../textures.js?v=2612112100';
+import { makeVape } from '../items.js?v=2612112100';
+import { saPerson, saHandY } from '../peds.js?v=2612112100';
 
 const lam = (color, extra = {}) => new THREE.MeshLambertMaterial({ color, ...extra });
 const outlineMat = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.BackSide });

@@ -1,29 +1,29 @@
 // Magic Beach Motel — samodzielna strona z gry „Dom” (prośba #143): sam motel z basenem, pokój 207 tylko oknem,
 // telewizor z filmem, multiplayer po nicku. Moduły skopiowane z game/js (bez zmian poza models.js i worlds/motel.js).
 import * as THREE from 'three';
-import { World } from './world.js?v=2612112000';
-import { createCharacter } from './character.js?v=2612112000';
-import { Player } from './player.js?v=2612112000';
-import { GameCamera } from './camera.js?v=2612112000';
-import { Input } from './input.js?v=2612112000';
-import { TouchControls } from './touch.js?v=2612112000';
-import { buildMotelWorld } from './worlds/motel.js?v=2612112000';
-import { Music } from './music.js?v=2612112000';
-import { Dust } from './dust.js?v=2612112000';
-import { Net } from './net.js?v=2612112000';
-import { RemotePlayers } from './remote.js?v=2612112000';
-import { Footsteps } from './footsteps.js?v=2612112000';
-import { SplashFX } from './splash.js?v=2612112000';
-import { bbUi } from './bbui.js?v=2612112000';
-import { Smoke } from './bong.js?v=2612112000';
-import { ITEMS } from './items.js?v=2612112000';
-import { setNick } from './remote.js?v=2612112000';
-import { AirHockey } from './airhockey.js?v=2612112000';
-import { Voice } from './voice.js?v=2612112000';
-import { VendingMachine } from './vending.js?v=2612112000';
-import { Inventory } from './inventory.js?v=2612112000';
-import { SnackEater, SNACKS, holdInHand } from './snacks.js?v=2612112000';
-import { CinemaScreen, parseYouTube } from './youtube.js?v=2612112000';
+import { World } from './world.js?v=2612112100';
+import { createCharacter } from './character.js?v=2612112100';
+import { Player } from './player.js?v=2612112100';
+import { GameCamera } from './camera.js?v=2612112100';
+import { Input } from './input.js?v=2612112100';
+import { TouchControls } from './touch.js?v=2612112100';
+import { buildMotelWorld } from './worlds/motel.js?v=2612112100';
+import { Music } from './music.js?v=2612112100';
+import { Dust } from './dust.js?v=2612112100';
+import { Net } from './net.js?v=2612112100';
+import { RemotePlayers } from './remote.js?v=2612112100';
+import { Footsteps } from './footsteps.js?v=2612112100';
+import { SplashFX } from './splash.js?v=2612112100';
+import { bbUi } from './bbui.js?v=2612112100';
+import { Smoke } from './bong.js?v=2612112100';
+import { ITEMS } from './items.js?v=2612112100';
+import { setNick } from './remote.js?v=2612112100';
+import { AirHockey } from './airhockey.js?v=2612112100';
+import { Voice } from './voice.js?v=2612112100';
+import { VendingMachine } from './vending.js?v=2612112100';
+import { Inventory } from './inventory.js?v=2612112100';
+import { SnackEater, SNACKS, holdInHand } from './snacks.js?v=2612112100';
+import { CinemaScreen, parseYouTube } from './youtube.js?v=2612112100';
 
 // czcionka (Comic Sans / Comic Neue na telefonie) musi być gotowa, zanim gra narysuje napisy na canvasie (nicki, tablice, podpowiedzi)
 try { await Promise.race([Promise.all(['400 20px "Comic Sans MS"', '700 20px "Comic Sans MS"'].map((f) => document.fonts.load(f))), new Promise((r) => setTimeout(r, 2500))]); } catch { /* bez czekania */ }
