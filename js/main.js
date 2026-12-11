@@ -597,7 +597,6 @@ const cinema = motel.cinema;
 const yt = new CinemaScreen(cinema, camera, net);
 net.h.onYt = (d) => yt.onMsg(d);
 motel.doorIt.prompt = '[E] Wejdź do kina';
-motel.doorIt.action = () => fadeTo(() => teleport(cinema.entry, Math.PI));
 cinema.exitIt.action = () => fadeTo(() => teleport(motel.doorSpot, 0));
 // siedząc w kinie: F / przycisk = widok samego ekranu (kamera tak, że film wypełnia obraz), jeszcze raz = zwykła kamera
 let screenView = false;
@@ -609,34 +608,49 @@ function screenCamera() {
   const d = Math.max(h / 2 / tan, w / 2 / (tan * camera.aspect)) * 1.02;   // cały ekran w kadrze, bez względu na proporcje okna
   camera.position.set(s.x, s.y, s.z + d); camera.lookAt(s);
 }
-// płaczka „lats lats” przy basenie: pociesz ją 10 razy, a zabierze cię do kina (fotel obok niej) i puści podcast z Latsem
+// płaczka „lats lats” przy basenie: pocieszona 10 razy podskakuje do drzwi recepcji i znika w środku; kto za nią wejdzie,
+// siada obok niej w kinie i leci podcast z Latsem. Gdy ktoś puści w kinie coś innego — Lats wraca płakać przy basenie.
 const LATS_VIDEO = 'aaCT3PaVsoc', LATS_START = 736;   // youtube.com/watch?v=aaCT3PaVsoc&t=736s
 const LATS_LINES = ['chlip…', 'lats lats…', '*smark*', 'lats…?', 'lats lats', 'chlip chlip', 'lats :(', 'lats :|', 'lats :)'];
-let comfort = 0, latsT = 0;
+const LATS_HOME = motel.lady.root.position.clone(), LATS_HOME_ROT = motel.lady.root.rotation.y, LATS_DOOR = motel.doorSpot.clone();
+let comfort = 0, latsT = 0, latsAt = 'pool', latsPlayed = false;   // latsAt: pool | lead (idzie do drzwi) | cinema
 motel.ladyIt.action = () => {
   clearTimeout(latsT);
-  if (++comfort < 10) { motel.lady.say(`${LATS_LINES[comfort - 1]} ${comfort}/10`); latsT = setTimeout(() => motel.lady.say('lats lats'), 15000); return; }
-  comfort = 0;
-  motel.lady.say('LATS! chodź do kina!');
-  latsT = setTimeout(() => motel.lady.say('lats lats'), 6000);
-  fadeTo(() => {
+  if (++comfort < 10) { motel.lady.say(LATS_LINES[comfort - 1]); latsT = setTimeout(() => motel.lady.say('lats lats'), 15000); return; }
+  comfort = 0; latsAt = 'lead';
+  motel.lady.say('LATS! chodź za mną!');
+};
+motel.doorIt.action = () => fadeTo(() => {
+  if (latsAt === 'cinema' && !latsPlayed) {   // wchodzisz za Latsem: fotel obok niego i podcast dla wszystkich w kinie
+    latsPlayed = true;
     seated = motel.latsSeat;
     teleport(seated.pos, seated.facing);
     player.freeze(1e9, 'sit');
-    yt.play(LATS_VIDEO, LATS_START);   // dla wszystkich w kinie
-  });
-};
+    yt.play(LATS_VIDEO, LATS_START);
+  } else teleport(cinema.entry, Math.PI);
+});
+function updateLats(dt, t) {
+  const L = motel.lady.root;
+  if (yt.vid === LATS_VIDEO && latsAt !== 'cinema') { latsAt = 'cinema'; latsPlayed = true; }   // podcast puścił ktoś inny — Lats już jest w kinie
+  if (latsAt === 'lead') {
+    const d = LATS_DOOR.clone().sub(L.position); d.y = 0;
+    const dist = d.length();
+    if (dist < 0.3) { latsAt = 'cinema'; motel.lady.say('lats lats'); }
+    else { L.position.addScaledVector(d.normalize(), Math.min(dist, dt * 2.2)); L.rotation.y = Math.atan2(d.x, d.z); L.position.y = Math.abs(Math.sin(t * 9)) * 0.18; }   // podskakuje w stronę drzwi
+  }
+  if (latsAt === 'cinema' && latsPlayed && yt.vid !== LATS_VIDEO) {   // w kinie leci coś innego → z powrotem w kąt
+    latsAt = 'pool'; latsPlayed = false;
+    L.position.copy(LATS_HOME); L.rotation.y = LATS_HOME_ROT;
+    motel.lady.say('lats lats'); motel.cinemaLady.say('lats lats'); quipOn = false;
+  }
+  L.visible = latsAt !== 'cinema';
+  motel.cinemaLady.root.visible = latsAt === 'cinema';
+  motel.ladyIt.radius = latsAt === 'pool' ? 1.8 : 0;
+}
 // podczas podcastu z Latsem Lats w kinie co jakiś czas rzuca tekstem
 const LATS_QUIPS = ['zjadłbym kurczaka', 'muszę znaleźć beaty na epkę z Nogilem, a nie oglądać to', 'ej, a jest popcorn?', 'kto to w ogóle puścił', 'zjadłbym kebaba', 'lats lats… nudy', 'dobra, jeszcze 5 minut i idę nagrywać', 'kurczak z frytkami by wszedł'];
 let quipT = 8, quipOn = false;
 function updateLatsQuips(dt) {
-  // Lats jest w kinie, dopóki leci jego podcast; gdy ktoś puści coś innego — wraca płakać przy basenie
-  const away = yt.vid === LATS_VIDEO;
-  if (motel.cinemaLady.root.visible !== away) {
-    motel.cinemaLady.root.visible = away; motel.lady.root.visible = !away;
-    motel.ladyIt.radius = away ? 0 : 1.8;
-    if (!away) { motel.cinemaLady.say('lats lats'); quipOn = false; }
-  }
   if (yt.vid !== LATS_VIDEO || !cinema.inside(player.pos)) { quipT = 8; if (quipOn) { motel.cinemaLady.say('lats lats'); quipOn = false; } return; }
   if ((quipT -= dt) > 0) return;
   quipOn = !quipOn;
@@ -865,6 +879,7 @@ function frame() {
   // siedzi/leży: ruch albo skok = wstań
   else if (seated && (input.key('KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space') || (input.touchMove && Math.hypot(input.touchMove.x, input.touchMove.y) > 0.4) || input.touchJump)) getUp();   // (Enter otwiera czat)
   if (player.pos.y < -25) teleport(motel.spawn, motel.spawnFacing);   // wypadnięcie poza świat
+  updateLats(dt, t);
   updateLatsQuips(dt);
   cinema.update(t, yt.update(cinema.inside(player.pos), music.maxVolume > 0 ? music.userVolume : 0));   // film tylko w sali
   renderer.render(scene, camera);
