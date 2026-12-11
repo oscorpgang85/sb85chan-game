@@ -1,8 +1,8 @@
 // Postacie ze Świata Mięsa: zmutowane muskularne szczury i kasjer — człowiek-mumia-palec.
 import * as THREE from 'three';
-import { canvasTexture } from '../textures.js?v=2612110041';
-import { makeVape } from '../items.js?v=2612110041';
-import { saPerson, saHandY } from '../peds.js?v=2612110041';
+import { canvasTexture } from '../textures.js?v=2612111600';
+import { makeVape } from '../items.js?v=2612111600';
+import { saPerson, saHandY } from '../peds.js?v=2612111600';
 
 const lam = (color, extra = {}) => new THREE.MeshLambertMaterial({ color, ...extra });
 const outlineMat = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.BackSide });
@@ -294,6 +294,119 @@ export function createAnimeGirl(smoke, vapeColor = 0x40e0ff, seed = 0) {
       mouth.set(0, 0.1, 0.09).applyMatrix4(head.matrixWorld);
       const yaw = root.rotation.y + head.rotation.y;
       smoke.puff(mouth, new THREE.Vector3(Math.sin(yaw) * 0.8 + (Math.random() - 0.5) * 0.3, 0.25 + Math.random() * 0.2, Math.cos(yaw) * 0.8 + (Math.random() - 0.5) * 0.3), 0.12, 3.5, 2.2, 0xf4f8ff);
+    }
+  }
+  return { root, update };
+}
+
+// ================= PŁACZKA „LATS LATS” =================
+// Postać z rysunku użytkownika: wielkie czarne afro, okulary, groźne brwi, duże różowe usta, niebieska bluza.
+// Siedzi skulona w kącie, obejmuje kolana, trzęsie się i płacze; nad głową stały dymek „lats lats”.
+export function createCryingLady() {
+  const skin = lam(0xf3d6b8), hair = lam(0x111111), blue = lam(0x1f9ad6), jeans = lam(0x2c3550);
+  const black = new THREE.MeshBasicMaterial({ color: 0x000000 });
+  const pink = lam(0xeba6c4), tearM = new THREE.MeshBasicMaterial({ color: 0x8fd8ff, transparent: true, opacity: 0.9 });
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  root.add(body);
+
+  // tułów w bluzie, lekko pochylony do przodu
+  const torso = outlined(ball(1, blue, 0.34, 0.42, 0.26));
+  torso.position.set(0, 0.62, -0.05); torso.rotation.x = 0.25;
+  body.add(torso);
+  // kolana pod brodą (dżinsy) i stopy
+  for (const s of [-1, 1]) {
+    const thigh = outlined(new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.42, 4, 8), jeans));
+    thigh.position.set(0.12 * s, 0.42, 0.22); thigh.rotation.x = -0.9;
+    body.add(thigh);
+    const shin = outlined(new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.36, 4, 8), jeans));
+    shin.position.set(0.12 * s, 0.3, 0.47); shin.rotation.x = 0.35;
+    body.add(shin);
+    const foot = outlined(ball(0.1, lam(0x222222), 1, 0.6, 1.5));
+    foot.position.set(0.12 * s, 0.06, 0.58);
+    body.add(foot);
+    // ręce obejmują kolana
+    const arm = outlined(new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.42, 4, 8), blue));
+    arm.position.set(0.3 * s, 0.68, 0.22); arm.rotation.set(-1.25, 0, -0.35 * s);
+    body.add(arm);
+    body.add(ball(0.055, skin).translateX(0.06 * s).translateY(0.5).translateZ(0.66));   // dłonie splecione na goleniach
+  }
+
+  // głowa
+  const head = new THREE.Group();
+  head.position.set(0, 1.12, 0.08);
+  body.add(head);
+  head.add(outlined(ball(0.2, skin, 0.95, 1.1, 0.95)));
+  // afro: chmura czarnych kul dookoła i nad głową
+  for (let i = 0; i < 22; i++) {
+    const a = (i / 22) * Math.PI * 2, r = 0.25 + (i % 3) * 0.03;
+    const b = outlined(ball(0.14 + (i % 4) * 0.02, hair), 1.04);
+    b.position.set(Math.cos(a) * r, 0.12 + Math.sin(a) * r * 0.75, -0.08 - Math.abs(Math.sin(a * 2)) * 0.04);
+    if (b.position.y < -0.05) b.position.z -= 0.08;   // dół afro schowany za twarzą
+    head.add(b);
+  }
+  for (let i = 0; i < 6; i++) head.add(outlined(ball(0.17, hair), 1.04).translateX((i - 2.5) * 0.09).translateY(0.28).translateZ(-0.02 - (i % 2) * 0.06));
+  // okulary: dwie oprawki + mostek
+  for (const s of [-1, 1]) {
+    const lens = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.012, 6, 16), black);
+    lens.position.set(0.075 * s, 0.03, 0.19);
+    lens.scale.set(1.15, 0.8, 1);
+    head.add(lens);
+    head.add(ball(0.016, black).translateX(0.075 * s).translateY(0.025).translateZ(0.19));   // oko
+    // groźne brwi skośne do środka
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.018, 0.02), black);
+    brow.position.set(0.075 * s, 0.11, 0.185); brow.rotation.z = 0.35 * s;
+    head.add(brow);
+  }
+  head.add(new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.01, 0.01), black).translateY(0.04).translateZ(0.2));
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.08, 6), skin);
+  nose.position.set(0, -0.03, 0.2); nose.rotation.x = Math.PI / 2 - 0.3;
+  head.add(nose);
+  // wielkie różowe usta
+  const mouth = new THREE.Group();
+  mouth.position.set(0, -0.12, 0.17);
+  head.add(mouth);
+  mouth.add(outlined(ball(0.075, pink, 1, 0.38, 0.5), 1.1).translateY(0.018));
+  mouth.add(outlined(ball(0.075, pink, 1, 0.42, 0.5), 1.1).translateY(-0.018));
+  mouth.add(new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.008, 0.01), black).translateZ(0.035));
+  // golf bluzy pod brodą
+  head.add(outlined(new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.16, 0.12, 10), blue)).translateY(-0.23));
+
+  // łzy: kapią spod okularów, lecą w dół i się powtarzają
+  const tears = [];
+  for (let i = 0; i < 4; i++) {
+    const t = ball(0.022, tearM, 1, 1.4, 1);
+    head.add(t);
+    tears.push({ m: t, s: i % 2 ? 1 : -1, ph: i * 0.37 });
+  }
+
+  // dymek „lats lats” (stały, zawsze nad głową)
+  const tex = canvasTexture('latsBubble', 256, 128, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 5;
+    g.beginPath(); g.roundRect(8, 6, w - 16, 88, 22); g.moveTo(110, 93); g.lineTo(122, 120); g.lineTo(140, 93); g.fill(); g.stroke();
+    g.fillRect(112, 88, 26, 8);
+    g.fillStyle = '#000'; g.font = 'bold 44px "Comic Sans MS", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('lats lats', w / 2, 52);
+  });
+  tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter;
+  const bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+  bubble.scale.set(1.3, 0.65, 1); bubble.position.y = 2.0; bubble.renderOrder = 11;
+  root.add(bubble);
+
+  root.name = 'cryingLady'; body.name = 'body'; head.name = 'head'; mouth.name = 'mouth';
+  function update(dt, t) {
+    // szloch: drżenie ramion i kiwanie głową
+    const sob = Math.max(0, Math.sin(t * 2.2));
+    body.position.y = Math.abs(Math.sin(t * 22)) * 0.012 * sob;
+    head.rotation.x = 0.15 + Math.sin(t * 2.2) * 0.08;
+    head.rotation.z = Math.sin(t * 1.1) * 0.06;
+    mouth.scale.y = 1 + sob * 0.6;
+    bubble.position.y = 2.0 + Math.sin(t * 3) * 0.04;
+    for (const x of tears) {
+      const k = ((t * 0.9 + x.ph) % 1);
+      x.m.position.set(0.1 * x.s, -0.02 - k * 0.35, 0.17 - k * 0.02);
+      x.m.visible = k < 0.9;
     }
   }
   return { root, update };

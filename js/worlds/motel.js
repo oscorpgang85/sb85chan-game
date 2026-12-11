@@ -14,13 +14,13 @@
 //   tło: bar (zachód), blok (wschód), miasteczko i wzgórza za hotelem (północ)
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { canvasTexture } from '../textures.js?v=2612110041';
-import { makeBuilder, splitAroundHoles } from '../builder.js?v=2612110041';
-import { Smoke } from '../bong.js?v=2612110041';
-import { VAPE_COLORS, makeVape } from '../items.js?v=2612110041';
-import { createAnimeGirl } from './npcs.js?v=2612110041';
-import { buildRoom207 } from './room207.js?v=2612110041';   // strona motelu: zamiast całego miasta sam pokój 207
-import { object } from '../models.js?v=2612110041';
+import { canvasTexture } from '../textures.js?v=2612111600';
+import { makeBuilder, splitAroundHoles } from '../builder.js?v=2612111600';
+import { Smoke } from '../bong.js?v=2612111600';
+import { VAPE_COLORS, makeVape } from '../items.js?v=2612111600';
+import { createAnimeGirl, createCryingLady } from './npcs.js?v=2612111600';
+import { buildRoom207 } from './room207.js?v=2612111600';   // strona motelu: zamiast całego miasta sam pokój 207
+import { object } from '../models.js?v=2612111600';
 
 export const ORIGIN = new THREE.Vector3(-600, 0, 0);
 // obrys basenu (lokalnie [x, z]) — nieregularny jak w hotelu z SADX; Godot ma kopię w main.gd (MOTEL_POOL)
@@ -816,6 +816,17 @@ export function buildMotelWorld(scene, world, showMessage) {
     girls.push(girl);
   }
   updaters.push((dt, t, pp) => girls.forEach(g => { if (!g.dead) g.update(dt, t, pp); }));
+
+  // płaczka „lats lats” skulona w kącie podwórka (róg hotelu i zachodniego skrzydła), twarzą do basenu
+  const lady = createCryingLady();
+  lady.root.position.copy(O(-14.3, 0, -10.3));
+  lady.root.rotation.y = Math.PI / 4;
+  root.add(lady.root);
+  B.solid(-14.8, 0, -10.8, -13.8, 1.3, -9.8);
+  const ladyIt = world.addInteract(-14.3 + ORIGIN.x, 0.5, -10.3 + ORIGIN.z, 1.8, '');
+  ladyIt.prompt = '[E] Pociesz';
+  ladyIt.action = () => showMessage('lats lats… *chlip*');
+  updaters.push((dt, t) => lady.update(dt, t));
   updaters.push((dt, t) => shelfVapes.forEach((v, i) => v.userData.glow.color.setHex(Math.sin(t * 2 + i) > 0.95 ? 0xffffff : VAPE_COLORS[i][1])));
 
   // ---------------- tło: promenada, plaża, morze, sąsiedzi, miasteczko i wzgórza ----------------

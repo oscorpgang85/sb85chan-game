@@ -1,8 +1,8 @@
 // Piesi w mieście: chodzą chodnikami dookoła kwartałów, czasem zawracają albo przystają,
 // omijają gracza, a potrąceni przez pojazd przewracają się i po chwili wstają (bez krwi).
 import * as THREE from 'three';
-import { faceTex } from './students.js?v=2612110041';
-import { part, object } from './models.js?v=2612110041';
+import { faceTex } from './students.js?v=2612111600';
+import { part, object } from './models.js?v=2612111600';
 
 const cache = new Map();
 const once = (key, make) => cache.get(key) || (cache.set(key, make()), cache.get(key));
