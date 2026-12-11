@@ -92,12 +92,11 @@ export function buildCinema(root, world, origin) {
   B.box(-W, 0.55, -9.25, W, 0.62, -9.15, goldM, { collide: false });
   B.box(-SCREEN.w / 2 - 0.25, SCREEN.y - SCREEN.h / 2 - 0.25, -D, SCREEN.w / 2 + 0.25, SCREEN.y + SCREEN.h / 2 + 0.25, SCREEN.z - 0.02, blackM, { collide: false });
   // ekran: siatka, której youtube.js podmienia materiał (dziura w obrazie WebGL, pod nią iframe YouTube)
-  const screen = at(new THREE.Mesh(new THREE.PlaneGeometry(SCREEN.w, SCREEN.h), glow(0xffffff, { map: lin(canvasTexture('kino-ekran', 256, 144, (g, w, h) => {
+  const screen = at(new THREE.Mesh(new THREE.PlaneGeometry(SCREEN.w, SCREEN.h), glow(0xffffff, { map: lin(canvasTexture('kino-ekran2', 256, 144, (g, w, h) => {
     g.fillStyle = '#0c0c14'; g.fillRect(0, 0, w, h);
     g.fillStyle = '#ffef00'; g.strokeStyle = '#000'; g.lineWidth = 6; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.font = 'bold 26px "Comic Sans MS", sans-serif'; g.strokeText('KINO MAGIC BEACH', w / 2, 52); g.fillText('KINO MAGIC BEACH', w / 2, 52);
     g.font = 'bold 13px "Comic Sans MS", sans-serif'; g.lineWidth = 4;
-    g.strokeText('Puść film przy pulpicie z tyłu sali', w / 2, 92); g.fillText('Puść film przy pulpicie z tyłu sali', w / 2, 92);
+    g.strokeText('Puść film przy pulpicie z tyłu sali', w / 2, h / 2); g.fillText('Puść film przy pulpicie z tyłu sali', w / 2, h / 2);
   })) })), 0, SCREEN.y, SCREEN.z);
   // kurtyny: fałdy z walców po bokach ekranu + lambrekin u góry
   const folds = [];
