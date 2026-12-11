@@ -1,34 +1,35 @@
 // Magic Beach Motel — samodzielna strona z gry „Dom” (prośba #143): sam motel z basenem, pokój 207 tylko oknem,
 // telewizor z filmem, multiplayer po nicku. Moduły skopiowane z game/js (bez zmian poza models.js i worlds/motel.js).
 import * as THREE from 'three';
-import { World } from './world.js?v=2612111800';
-import { createCharacter } from './character.js?v=2612111800';
-import { Player } from './player.js?v=2612111800';
-import { GameCamera } from './camera.js?v=2612111800';
-import { Input } from './input.js?v=2612111800';
-import { TouchControls } from './touch.js?v=2612111800';
-import { buildMotelWorld } from './worlds/motel.js?v=2612111800';
-import { Music } from './music.js?v=2612111800';
-import { Dust } from './dust.js?v=2612111800';
-import { Net } from './net.js?v=2612111800';
-import { RemotePlayers } from './remote.js?v=2612111800';
-import { Footsteps } from './footsteps.js?v=2612111800';
-import { SplashFX } from './splash.js?v=2612111800';
-import { bbUi } from './bbui.js?v=2612111800';
-import { Smoke } from './bong.js?v=2612111800';
-import { ITEMS } from './items.js?v=2612111800';
-import { setNick } from './remote.js?v=2612111800';
-import { AirHockey } from './airhockey.js?v=2612111800';
-import { Voice } from './voice.js?v=2612111800';
-import { VendingMachine } from './vending.js?v=2612111800';
-import { Inventory } from './inventory.js?v=2612111800';
-import { SnackEater, SNACKS, holdInHand } from './snacks.js?v=2612111800';
+import { World } from './world.js?v=2612111900';
+import { createCharacter } from './character.js?v=2612111900';
+import { Player } from './player.js?v=2612111900';
+import { GameCamera } from './camera.js?v=2612111900';
+import { Input } from './input.js?v=2612111900';
+import { TouchControls } from './touch.js?v=2612111900';
+import { buildMotelWorld } from './worlds/motel.js?v=2612111900';
+import { Music } from './music.js?v=2612111900';
+import { Dust } from './dust.js?v=2612111900';
+import { Net } from './net.js?v=2612111900';
+import { RemotePlayers } from './remote.js?v=2612111900';
+import { Footsteps } from './footsteps.js?v=2612111900';
+import { SplashFX } from './splash.js?v=2612111900';
+import { bbUi } from './bbui.js?v=2612111900';
+import { Smoke } from './bong.js?v=2612111900';
+import { ITEMS } from './items.js?v=2612111900';
+import { setNick } from './remote.js?v=2612111900';
+import { AirHockey } from './airhockey.js?v=2612111900';
+import { Voice } from './voice.js?v=2612111900';
+import { VendingMachine } from './vending.js?v=2612111900';
+import { Inventory } from './inventory.js?v=2612111900';
+import { SnackEater, SNACKS, holdInHand } from './snacks.js?v=2612111900';
+import { CinemaScreen, parseYouTube } from './youtube.js?v=2612111900';
 
 // czcionka (Comic Sans / Comic Neue na telefonie) musi być gotowa, zanim gra narysuje napisy na canvasie (nicki, tablice, podpowiedzi)
 try { await Promise.race([Promise.all(['400 20px "Comic Sans MS"', '700 20px "Comic Sans MS"'].map((f) => document.fonts.load(f))), new Promise((r) => setTimeout(r, 2500))]); } catch { /* bez czekania */ }
 const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('game');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true });   // alfa: ekran kina to dziura, pod nią iframe YouTube (youtube.js)
 renderer.setPixelRatio(1);
 const scene = new THREE.Scene();
 const hemi = new THREE.HemisphereLight(0xffffff, 0x8a6a8a, 1.6);
@@ -114,7 +115,6 @@ function teleport(pos, facing) {
 
 // ---------- interakcje ----------
 const C = motel.city;   // tu: sam pokój 207 (worlds/room207.js)
-motel.doorIt.action = () => showMessage('Recepcja zamknięta. Do środka hotelu nie da się wejść.');
 motel.drainIt.action = () => showMessage('Odpływ jest zatkany.');
 // e-papieros ze stolika (jak w grze, bez ekwipunku): każdy klik = kolejny kolor, Q trzymane = zaciąganie, puszczenie = chmurka
 const vapeCloud = new Smoke(scene);
@@ -204,6 +204,13 @@ function updateRemoteVapes(dt) {
         vapeCloud.puff(rMouth, new THREE.Vector3(Math.sin(f) * (sp + Math.random() * 0.5) + (Math.random() - 0.5) * 0.3, 0.2 + Math.random() * 0.2, Math.cos(f) * (sp + Math.random() * 0.5) + (Math.random() - 0.5) * 0.3), 0.16 * (1 + p), 4 + 3 * p, 2.4 + 1.5 * p, 0xf4f8ff);
       }
     } else if (r.vapeMesh) { r.model.body.remove(r.vapeMesh); r.vapeMesh = null; }
+    // przekąska z automatu w prawej dłoni (przy jedzeniu ręka niesie ją do ust; wyrzucona — znika)
+    const sn = SNACKS[r.snack] && r.proxy.eating !== 'toss' ? r.snack : 0;
+    if ((r.snackMesh?.userData.sid || 0) !== sn) {
+      if (r.snackMesh) r.model.rightHand.remove(r.snackMesh);
+      r.snackMesh = null;
+      if (sn) { const m = holdInHand(SNACKS[sn].make(), SNACKS[sn]); m.userData.sid = sn; r.model.rightHand.add(m); r.snackMesh = m; }
+    }
   }
 }
 function updateVape(dt) {
@@ -240,7 +247,7 @@ function updateVape(dt) {
   pinkEl.style.opacity = (vapePink * (0.85 + Math.sin(t * 2.5) * 0.15)).toFixed(3);
 }
 C.roomDoorIt.radius = 0;   // bez okienek z napisami: zamknięte drzwi i rozmowy z dziewczynami nie mają już co pokazać
-motel.doorIt.radius = 0; motel.drainIt.radius = 0;
+motel.drainIt.radius = 0;
 for (const g of motel.girls) g.it.radius = 0;
 const R = C.roomFromWindow;   // pokój: środek (R.x, R.z − 2), okno na południu, TV pod wschodnią ścianą
 const outIt = world.addInteract(R.x, R.y + 0.5, R.z + 0.5, 1.3, '');
@@ -585,6 +592,30 @@ net.h.onVm = (d) => vm.vend(String(d.k), false);
 net.h.onTv = (d) => setTv(!!d.on, d.on ? (+d.pos || 0) + Math.max(0, (Date.now() - (+d.at || Date.now())) / 1000) : undefined);
 addEventListener('keydown', (e) => { if (e.code === 'Escape' && vm.active) { vm.close(); model.root.visible = true; } });
 
+// ---------- kino za drzwiami recepcji (worlds/cinema.js): wejście, wyjście, film z YouTube na ekranie (youtube.js) ----------
+const cinema = motel.cinema;
+const yt = new CinemaScreen(cinema, camera, net);
+net.h.onYt = (d) => yt.onMsg(d);
+motel.doorIt.prompt = '[E] Wejdź do kina';
+motel.doorIt.action = () => fadeTo(() => teleport(cinema.entry, Math.PI));
+cinema.exitIt.action = () => fadeTo(() => teleport(motel.doorSpot, 0));
+// pulpit z tyłu sali: okienko na link do filmu
+const ytBox = document.createElement('div'); ytBox.id = 'yt-box';
+ytBox.innerHTML = '<div>Wklej link do filmu z YouTube</div><input type="text" maxlength="200" placeholder="https://youtu.be/..."><div class="yt-hint">Enter = puść dla wszystkich · Esc = anuluj</div>';
+document.body.append(ytBox);
+const ytIn = ytBox.querySelector('input');
+const closeYtBox = () => { ytBox.style.display = 'none'; ytIn.blur(); };
+cinema.deskIt.action = () => { ytBox.style.display = 'block'; ytIn.value = ''; ytIn.placeholder = 'https://youtu.be/...'; ytIn.focus(); document.exitPointerLock?.(); };
+for (const ev of ['keydown', 'keyup']) ytIn.addEventListener(ev, (e) => {
+  e.stopPropagation();
+  if (ev !== 'keydown') return;
+  if (e.key === 'Escape') closeYtBox();
+  else if (e.key === 'Enter') {
+    const v = parseYouTube(ytIn.value);
+    if (v) { yt.play(v, 0); closeYtBox(); } else { ytIn.value = ''; ytIn.placeholder = 'To nie jest link do YouTube — spróbuj jeszcze raz'; }
+  }
+});
+
 // ---------- okno pokoju 207: w środku mruga światło (widać z basenu) ----------
 const winGlassM = scene.getObjectByName('hotelWindow'), winHoleM = scene.getObjectByName('hotelWindowBroken');
 winGlassM.material = new THREE.MeshBasicMaterial({ color: 0xffd890 });
@@ -694,6 +725,7 @@ function netTick(dt) {
     x: r2(player.pos.x), y: r2(player.pos.y), z: r2(player.pos.z), f: r2(player.facing),
     st: player.state, sp: r2(player.speed), vy: r2(player.vy), g: player.onGround, b: r2(player.busy), rt: r2(player.ragdollT || 0),
     ea: player.eating || 0, ca: player.carry ? 1 : 0,   // poza jedzenia / niesienia przekąski (inni widzą ruch rąk)
+    sn: eater.cur?.d.id || (inHand?.def.kind ? inHand.def.id : 0),   // która przekąska jest w ręce (inni ją widzą)
     vp: held ? (held.exhale < 0 ? 'i' : 'e') : 0, vi: held ? held.def.id || inv.current?.id || '' : '', vw: held ? r2(held.power || 0) : 0,   // vapowanie: inni widzą e-papierosa, zaciąganie i chmurę
   });
 }
@@ -783,6 +815,7 @@ function frame() {
   // siedzi/leży: ruch albo skok = wstań
   else if (seated && (input.key('KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space') || (input.touchMove && Math.hypot(input.touchMove.x, input.touchMove.y) > 0.4) || input.touchJump)) getUp();   // (Enter otwiera czat)
   if (player.pos.y < -25) teleport(motel.spawn, motel.spawnFacing);   // wypadnięcie poza świat
+  cinema.update(t, yt.update(cinema.inside(player.pos), music.maxVolume > 0 ? music.userVolume : 0));   // film tylko w sali
   renderer.render(scene, camera);
   input.endFrame();
 }

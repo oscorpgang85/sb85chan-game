@@ -152,6 +152,7 @@ export class Net {
     else if (d.t === 'ah') this.h.onAh?.(d);   // air hockey
     else if (d.t === 'vm') this.h.onVm?.(d);   // automat z przekąskami
     else if (d.t === 'tv') this.h.onTv?.(d);   // telewizor w pokoju 207 (wszyscy widzą ten sam film)
+    else if (d.t === 'yt' || d.t === 'ytq') this.h.onYt?.(d);   // YouTube w kinie
     else if (d.t === 's') this.h.onState(d);
     for (const [id, c] of this.conns) if (id !== conn.peer && c.open) c.send(d);
   }
@@ -179,6 +180,7 @@ export class Net {
     else if (d.t === 'ah' && d.id !== this.myId) this.h.onAh?.(d);
     else if (d.t === 'vm' && d.id !== this.myId) this.h.onVm?.(d);
     else if (d.t === 'tv' && d.id !== this.myId) this.h.onTv?.(d);
+    else if ((d.t === 'yt' || d.t === 'ytq') && d.id !== this.myId) this.h.onYt?.(d);
     else if (d.t === 'pl') this.h.onList?.(Array.isArray(d.p) ? d.p.map(n => String(n).slice(0, 16)) : []);   // lista graczy ze stałego serwera
     else if (d.t === 'leave') this.h.onLeave(d.id);
     else if (d.t === 'full') this.fail('FULL');

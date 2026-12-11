@@ -2,7 +2,7 @@
 // odpala miskę (płomyk + dym w kolbie) → odsuwa bongo → wydmuchuje dym → odkłada bongo.
 // Każdy buch podnosi poziom haju (max 3) i dokłada czasu.
 import * as THREE from 'three';
-import { smokeTex } from './textures.js?v=2612111800';
+import { smokeTex } from './textures.js?v=2612111900';
 
 // oś czasu jednego bucha (sekundy) — character.js używa tych samych czasów w animacji 'smoke'
 const T_PICK = 0.45;     // podniesienie bonga do ust
