@@ -630,6 +630,13 @@ motel.ladyIt.action = () => {
 const LATS_QUIPS = ['zjadłbym kurczaka', 'muszę znaleźć beaty na epkę z Nogilem, a nie oglądać to', 'ej, a jest popcorn?', 'kto to w ogóle puścił', 'zjadłbym kebaba', 'lats lats… nudy', 'dobra, jeszcze 5 minut i idę nagrywać', 'kurczak z frytkami by wszedł'];
 let quipT = 8, quipOn = false;
 function updateLatsQuips(dt) {
+  // Lats jest w kinie, dopóki leci jego podcast; gdy ktoś puści coś innego — wraca płakać przy basenie
+  const away = yt.vid === LATS_VIDEO;
+  if (motel.cinemaLady.root.visible !== away) {
+    motel.cinemaLady.root.visible = away; motel.lady.root.visible = !away;
+    motel.ladyIt.radius = away ? 0 : 1.8;
+    if (!away) { motel.cinemaLady.say('lats lats'); quipOn = false; }
+  }
   if (yt.vid !== LATS_VIDEO || !cinema.inside(player.pos)) { quipT = 8; if (quipOn) { motel.cinemaLady.say('lats lats'); quipOn = false; } return; }
   if ((quipT -= dt) > 0) return;
   quipOn = !quipOn;
