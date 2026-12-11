@@ -80,6 +80,12 @@
     font: bold 14px "Comic Sans MS", "Comic Sans", cursive; color: #000; background: rgba(255,255,255,.9); border: 3px solid #000; padding: 3px 10px;
     border-radius: 10px 5px 11px 6px / 6px 10px 5px 11px; box-shadow: 2px 2px 0 rgba(0,0,0,.6); }
   body:not(.touch) #screen-btn::after { content: " [F]"; font-size: 11px; }
+  /* kino: przewijanie / pauza filmu */
+  #yt-ctl { position: fixed; top: calc(44px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 30; display: flex; gap: 6px; align-items: center; }
+  #yt-ctl button { cursor: pointer; font: bold 14px "Comic Sans MS", "Comic Sans", cursive; color: #000; background: rgba(255,255,255,.9); border: 3px solid #000; padding: 2px 8px; min-width: 40px;
+    border-radius: 10px 5px 11px 6px / 6px 10px 5px 11px; box-shadow: 2px 2px 0 rgba(0,0,0,.6); }
+  #yt-ctl span { font-size: 16px; min-width: 46px; }
+  body:not(.touch) #yt-ctl::after { content: "J / P / L"; font-size: 11px; }
   /* kino: okienko na link do YouTube (pulpit z tyłu sali) */
   #yt-box { display: none; position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); z-index: 40; width: min(460px, 86vw); text-align: center; font-size: 18px; }
   #yt-box input { font: bold 16px "Comic Sans MS", "Comic Sans", cursive; width: 100%; box-sizing: border-box; margin: 8px 0 4px; padding: 6px 10px; background: rgba(0,0,0,.55); color: #fff; -webkit-text-stroke: 0; border: 3px solid #000; border-radius: 10px 5px 12px 6px / 6px 10px 5px 11px; outline: none; }

@@ -22,7 +22,7 @@ import { AirHockey } from './airhockey.js?v=2612112100';
 import { Voice } from './voice.js?v=2612112100';
 import { VendingMachine } from './vending.js?v=2612112100';
 import { Inventory } from './inventory.js?v=2612112100';
-import { SnackEater, SNACKS, holdInHand } from './snacks.js?v=2612112100';
+import { SnackEater, SNACKS, POPCORN, holdInHand } from './snacks.js?v=2612112100';
 import { CinemaScreen, parseYouTube } from './youtube.js?v=2612112100';
 
 // czcionka (Comic Sans / Comic Neue na telefonie) musi być gotowa, zanim gra narysuje napisy na canvasie (nicki, tablice, podpowiedzi)
@@ -131,6 +131,7 @@ motel.vapeIt.action = () => {
 const curVape = () => { const c = inv.current; return c && c.id.startsWith('vape_') ? ITEMS[c.id] : null; };
 // Q / klik w slot: e-papieros = zaciąganie (trzymaj Q), przekąska / napój = animacja jedzenia / picia (snacks.js)
 const eater = new SnackEater(scene, world, model, player, footsteps);
+ITEMS[POPCORN.id] = { name: POPCORN.name, verb: POPCORN.verb, icon: POPCORN.icon, make: POPCORN.make, snack: POPCORN };   // kubełek z wózka w kinie
 function useItem() {
   const c = inv.current;
   if (!c) return;
@@ -657,6 +658,26 @@ function updateLatsQuips(dt) {
   motel.cinemaLady.say(quipOn ? LATS_QUIPS[Math.floor(Math.random() * LATS_QUIPS.length)] : 'lats lats');
   quipT = quipOn ? 6 : 12 + Math.random() * 14;   // tekst wisi 6 s, potem przerwa 12–26 s
 }
+// wózek w kinie: kubełek popcornu do ekwipunku (jedzenie: Q / klik w slot, jak przekąski z automatu)
+cinema.popIt.action = () => { if (inv.add(POPCORN.id)) inv.select(inv.slots.findIndex(s => s && s.id === POPCORN.id)); else showMessage('Plecak pełny'); };
+// sterowanie filmem w kinie (dla wszystkich): ⏪ 10 s, pauza, 10 s ⏩ — przyciski albo J / P / L
+const ytCtl = document.createElement('div'); ytCtl.id = 'yt-ctl'; ytCtl.style.display = 'none';
+ytCtl.innerHTML = '<button data-a="-30">«30</button><button data-a="-10">«10</button><button data-a="p"></button><button data-a="10">10»</button><button data-a="30">30»</button><span></span>';
+document.body.append(ytCtl);
+const ytPauseBtn = ytCtl.querySelector('[data-a="p"]'), ytTime = ytCtl.querySelector('span');
+ytCtl.addEventListener('click', (e) => { const a = e.target.dataset?.a; if (!a) return; e.stopPropagation(); a === 'p' ? yt.togglePause() : yt.seek(+a); });
+addEventListener('keydown', (e) => {
+  if (ytCtl.style.display === 'none' || e.repeat || document.activeElement?.tagName === 'INPUT') return;
+  if (e.code === 'KeyJ') yt.seek(-10); else if (e.code === 'KeyL') yt.seek(10); else if (e.code === 'KeyP') yt.togglePause();
+});
+const fmtT = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+function updateYtCtl() {
+  const on = !!yt.vid && cinema.inside(player.pos);
+  if (ytCtl.style.display !== (on ? '' : 'none')) ytCtl.style.display = on ? '' : 'none';
+  if (!on) return;
+  const pl = yt.paused ? '▶' : '❚❚'; if (ytPauseBtn.textContent !== pl) ytPauseBtn.textContent = pl;
+  const tt = fmtT(yt.pos()); if (ytTime.textContent !== tt) ytTime.textContent = tt;
+}
 // pulpit z tyłu sali: okienko na link do filmu
 const ytBox = document.createElement('div'); ytBox.id = 'yt-box';
 ytBox.innerHTML = '<div>Wklej link do filmu z YouTube</div><input type="text" maxlength="200" placeholder="https://youtu.be/..."><div class="yt-hint">Enter = puść dla wszystkich · Esc = anuluj</div>';
@@ -880,6 +901,7 @@ function frame() {
   else if (seated && (input.key('KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space') || (input.touchMove && Math.hypot(input.touchMove.x, input.touchMove.y) > 0.4) || input.touchJump)) getUp();   // (Enter otwiera czat)
   if (player.pos.y < -25) teleport(motel.spawn, motel.spawnFacing);   // wypadnięcie poza świat
   updateLats(dt, t);
+  updateYtCtl();
   updateLatsQuips(dt);
   cinema.update(t, yt.update(cinema.inside(player.pos), music.maxVolume > 0 ? music.userVolume : 0));   // film tylko w sali
   renderer.render(scene, camera);

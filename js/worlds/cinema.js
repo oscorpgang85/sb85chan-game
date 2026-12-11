@@ -194,9 +194,10 @@ export function buildCinema(root, world, origin) {
   const P = (x, y, z) => new THREE.Vector3(x + ox, y, z + oz);
   const exitIt = world.addInteract(ox, BACK_Y + 0.5, D - 0.8 + oz, 1.2, ''); exitIt.prompt = '[E] Wyjdź z kina';
   const deskIt = world.addInteract(2.4 + ox, BACK_Y + 0.5, 8.0 + oz, 1.1, ''); deskIt.prompt = '[E] Puść film z YouTube';
+  const popIt = world.addInteract(-3.2 + ox, BACK_Y + 0.5, 8.9 + oz, 1.1, ''); popIt.prompt = '[E] Weź popcorn';
   world.addRoom('Kino', -W + ox, -1, -D + oz, W + ox, H + 1, D + oz);
   return {
-    seats, exitIt, deskIt, screen, screenLight, beam,
+    seats, exitIt, deskIt, popIt, screen, screenLight, beam,
     screenSize: { w: SCREEN.w, h: SCREEN.h },
     entry: P(0, BACK_Y, D - 4.6),   // kawałek od tylnej ściany: kamera (4,5 m za postacią) mieści się w sali
     inside: (p) => Math.abs(p.x - ox) < W + 1 && Math.abs(p.z - oz) < D + 1 && p.y > -2 && p.y < H + 2,

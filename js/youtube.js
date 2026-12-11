@@ -1,7 +1,8 @@
 // YouTube na ekranie kina (worlds/cinema.js). Iframe YouTube leży POD canvasem gry (CSS3DRenderer ustawia go
 // w 3D tam, gdzie ekran), a ekran w WebGL jest „dziurą” (alfa 0) — dzięki temu gracze przed ekranem go zasłaniają.
 // Film jest wspólny dla serwera: kto puści, rozsyła { t:'yt', v, pos, at }; wchodzący do kina pyta { t:'ytq' },
-// a ktoś, kto ma film, odpowiada. Bez API YouTube: zakładamy, że film leci bez pauzy od chwili puszczenia.
+// a ktoś, kto ma film, odpowiada. Przewijanie i pauza (seek / togglePause) też idą do wszystkich: { …, p:1 } = pauza.
+// Bez skryptu API YouTube: czas liczymy sami od chwili puszczenia, a iframe sterujemy przez postMessage.
 import * as THREE from 'three';
 import { CSS3DRenderer, CSS3DObject } from 'three/addons/renderers/CSS3DRenderer.js';
 
@@ -18,7 +19,7 @@ export function parseYouTube(s) {
 export class CinemaScreen {
   constructor(cinema, camera, net) {
     this.cinema = cinema; this.camera = camera; this.net = net;
-    this.vid = null; this.startedAt = 0; this.shown = false; this.volume = 1;
+    this.vid = null; this.startedAt = 0; this.pausedAt = null; this.shown = false; this.volume = 1;
     const { w, h } = cinema.screenSize;
     this.css = new CSS3DRenderer();
     const el = this.css.domElement; el.id = 'yt-layer';
@@ -38,20 +39,33 @@ export class CinemaScreen {
   resize() { this.css.setSize(innerWidth, innerHeight); }
 
   // puść film (od pos sekund) — lokalnie; send = roześlij innym
-  play(vid, pos = 0, send = true) {
-    this.vid = vid; this.startedAt = Date.now() - pos * 1000;
+  play(vid, pos = 0, send = true, paused = false) {
+    this.vid = vid; this.startedAt = Date.now() - pos * 1000; this.pausedAt = paused ? pos : null;
     this.iframe = null; this.box.replaceChildren();
     if (this.shown) this.mount();
     if (send) this.broadcast();
   }
-  pos() { return (Date.now() - this.startedAt) / 1000; }
-  broadcast() { if (this.vid) this.net.send({ t: 'yt', v: this.vid, pos: Math.round(this.pos()), at: Date.now() }); }
+  get paused() { return this.pausedAt !== null; }
+  pos() { return this.paused ? this.pausedAt : (Date.now() - this.startedAt) / 1000; }
+  broadcast() { if (this.vid) this.net.send({ t: 'yt', v: this.vid, pos: Math.round(this.pos() * 10) / 10, at: Date.now(), p: this.paused ? 1 : 0 }); }
+  cmd(func, args = []) { this.iframe?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), '*'); }
+  // ustaw czas / pauzę bez przeładowania iframe
+  setState(pos, paused) {
+    pos = Math.max(0, pos);
+    this.startedAt = Date.now() - pos * 1000; this.pausedAt = paused ? pos : null;
+    this.cmd('seekTo', [pos, true]);
+    this.cmd(paused ? 'pauseVideo' : 'playVideo');
+  }
+  seek(delta) { if (!this.vid) return; this.setState(this.pos() + delta, this.paused); this.broadcast(); }
+  togglePause() { if (!this.vid) return; this.setState(this.pos(), !this.paused); this.broadcast(); }
   onMsg(d) {
     if (d.t === 'ytq') { if (this.vid) this.broadcast(); return; }
     const v = parseYouTube(d.v);
     if (!v) return;
-    const pos = Math.max(0, (+d.pos || 0) + (Date.now() - (+d.at || Date.now())) / 1000);
-    if (v !== this.vid || Math.abs(pos - this.pos()) > 4) this.play(v, pos, false);
+    const paused = !!d.p;
+    const pos = Math.max(0, (+d.pos || 0) + (paused ? 0 : (Date.now() - (+d.at || Date.now())) / 1000));
+    if (v !== this.vid) this.play(v, pos, false, paused);
+    else if (paused !== this.paused || Math.abs(pos - this.pos()) > 1.5) this.setState(pos, paused);
   }
   mount() {
     if (!this.vid || this.iframe) return;
@@ -59,15 +73,14 @@ export class CinemaScreen {
     f.src = `https://www.youtube.com/embed/${this.vid}?autoplay=1&controls=0&rel=0&playsinline=1&enablejsapi=1&start=${Math.floor(this.pos())}`;
     f.allow = 'autoplay; encrypted-media';
     f.style.cssText = 'width:100%;height:100%;border:0';
-    f.addEventListener('load', () => this.setVolume(this.volume));
+    f.addEventListener('load', () => { this.setVolume(this.volume); if (this.paused) setTimeout(() => this.cmd('pauseVideo'), 600); });
     this.box.append(f);
   }
   // głośność przez API iframe (postMessage — bez ładowania skryptu YouTube)
   setVolume(v) {
     this.volume = v;
-    const w = this.iframe?.contentWindow; if (!w) return;
-    w.postMessage(JSON.stringify({ event: 'command', func: 'setVolume', args: [Math.round(v * 100)] }), '*');
-    w.postMessage(JSON.stringify({ event: 'command', func: v > 0 ? 'unMute' : 'mute', args: [] }), '*');
+    this.cmd('setVolume', [Math.round(v * 100)]);
+    this.cmd(v > 0 ? 'unMute' : 'mute');
   }
 
   // co klatkę: w kinie widać i słychać film, poza kinem iframe znika (dźwięk też)

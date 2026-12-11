@@ -106,6 +106,39 @@ function bottle(d, r, h) {
   return g;
 }
 
+// kubełek popcornu z kina: biało-czerwone pasy, rozszerza się ku górze, czubata górka kulek (userData.heap opada przy jedzeniu)
+const POP_M = lam(0xfff2b8, { emissive: 0x3a2a08 }), POP_M2 = lam(0xffe070, { emissive: 0x3a2a08 });
+function popGeo(r) {   // nieregularna kulka popcornu (rozdęta ikosfera)
+  const g = new THREE.IcosahedronGeometry(r, 1), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const k = 0.75 + Math.random() * 0.5; p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k); }
+  g.computeVertexNormals(); return g;
+}
+const POP_GEOS = [popGeo(0.017), popGeo(0.02), popGeo(0.015)];
+function bucket(d, r0, r1, h) {
+  const g = new THREE.Group();
+  const tex = canvasTex(64, 32, (c, w, hh) => { for (let i = 0; i < 8; i++) { c.fillStyle = i % 2 ? '#fff' : '#d0202a'; c.fillRect(i * 8, 0, 8, hh); } c.fillStyle = '#ffd23a'; c.fillRect(0, 12, w, 9); c.fillStyle = '#b01020'; c.font = 'bold 8px Arial'; c.textAlign = 'center'; c.fillText('POPCORN', 32, 19); });
+  tex.wrapS = THREE.RepeatWrapping;
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, h, 16, 1, true), new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.3 }));
+  body.position.y = h / 2; g.add(body);
+  const bottom = new THREE.Mesh(new THREE.CircleGeometry(r0, 16), lam(0xd0202a)); bottom.rotation.x = Math.PI / 2; bottom.position.y = 0.002; g.add(bottom);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(r1, 0.004, 4, 20), lam(0xffffff)); rim.rotation.x = Math.PI / 2; rim.position.y = h; g.add(rim);
+  const heap = new THREE.Group(); heap.position.y = h * 0.82; g.add(heap);
+  for (let i = 0; i < 46; i++) {
+    const a = Math.random() * Math.PI * 2, rr = Math.sqrt(Math.random()) * r1 * 0.95;
+    const m = new THREE.Mesh(POP_GEOS[i % 3], i % 5 ? POP_M : POP_M2);
+    m.position.set(Math.cos(a) * rr, (1 - rr / r1) * 0.05 + Math.random() * 0.02, Math.sin(a) * rr);
+    m.rotation.set(Math.random() * 6, Math.random() * 6, 0); heap.add(m);
+  }
+  g.userData.heap = heap; g.userData.size = [r1 * 2, h, r1 * 2];
+  return g;
+}
+// garść kulek popcornu (do ręki przy jedzeniu)
+function handful(n) {
+  const g = new THREE.Group();
+  for (let i = 0; i < n; i++) { const m = new THREE.Mesh(POP_GEOS[i % 3], i % 4 ? POP_M : POP_M2); m.position.set((Math.random() - 0.5) * 0.03, (Math.random() - 0.5) * 0.02, (Math.random() - 0.5) * 0.02); g.add(m); }
+  return g;
+}
+
 // ikonka 16×16 do paska ekwipunku
 function icon(d) {
   const c = document.createElement('canvas'); c.width = c.height = 16;
@@ -116,6 +149,7 @@ function icon(d) {
   else if (k === 'bar' || k === 'wafer') { g.fillRect(1, 5, 14, 6); g.fillStyle = d.color; g.fillRect(2, 6, 12, 4); g.fillStyle = d.accent; g.fillRect(6, 7, 4, 2); }
   else if (k === 'cookies') { g.fillRect(3, 1, 10, 14); g.fillStyle = d.color; g.fillRect(4, 2, 8, 12); g.fillStyle = '#b8783a'; g.fillRect(5, 6, 6, 4); }
   else if (k === 'gum') { g.fillRect(2, 3, 12, 10); g.fillStyle = d.color; g.fillRect(3, 4, 10, 8); g.fillStyle = '#fff'; g.fillRect(5, 6, 2, 4); g.fillRect(9, 6, 2, 4); }
+  else if (k === 'bucket') { g.fillRect(2, 2, 12, 13); for (let i = 0; i < 5; i++) { g.fillStyle = i % 2 ? '#fff' : '#d0202a'; g.fillRect(3 + i * 2, 6, 2, 8); } g.fillStyle = '#fff2b8'; g.fillRect(2, 1, 12, 5); g.fillStyle = '#ffe070'; g.fillRect(4, 2, 2, 2); g.fillRect(9, 3, 2, 2); }
   else if (k === 'dragees') { g.fillRect(6, 1, 4, 14); g.fillStyle = d.color; g.fillRect(7, 3, 2, 11); g.fillStyle = d.accent; g.fillRect(6, 1, 4, 2); }
   else { g.fillRect(2, 1, 12, 14); g.fillStyle = d.color; g.fillRect(3, 2, 10, 12); g.fillStyle = d.accent; g.fillRect(5, 5, 6, 4); g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(3, 2, 10, 1); g.fillRect(3, 13, 10, 1); }
   return c.toDataURL();
@@ -132,6 +166,7 @@ const MAKE = {
   can: (d) => can(d, 0.033, 0.115),
   slim: (d) => can(d, 0.027, 0.15),
   bottle: (d) => bottle(d, 0.03, 0.17),
+  bucket: () => bucket(null, 0.06, 0.088, 0.2),
 };
 const VERB = { can: 'Wypij', slim: 'Wypij', bottle: 'Wypij', gum: 'Żuj' };
 
@@ -171,6 +206,10 @@ for (let r = 0; r < SNACK_ROWS.length; r++) for (let c = 0; c < 4; c++) {
   d.icon = icon(d);
 }
 export const SNACKS = Object.fromEntries(SNACK_ROWS.flatMap(r => r.items).map(d => [d.id, d]));
+// kubełek popcornu z wózka w kinie (nie ma go w automacie)
+export const POPCORN = { kind: 'bucket', id: 'snack_pop', name: 'Popcorn z kina', verb: 'Jedz', color: '#d0202a', accent: '#fff2b8', label: 'POPCORN' };
+POPCORN.make = () => MAKE.bucket(POPCORN); POPCORN.icon = icon(POPCORN);
+SNACKS[POPCORN.id] = POPCORN;
 
 // jak trzymać w prawej dłoni (dłoń = kula na końcu ręki zgiętej ok. 1 rad do przodu — poza carry w character.js):
 // przedmiot stoi pionowo w świecie, pięść chwyta go w zależności od rodzaju: torebkę za górny zgrzew (wisi pod dłonią),
@@ -341,6 +380,52 @@ export class SnackEater {
         if (t > 0.95 && t < 1.5) { const n = Math.floor((t - 0.95) / 0.1); if (once(10 + n)) { this.sfx.rattle(); const p = this.mouthWorld(); p.y += 0.06; this.bits.spawn(p, 2, [0xff4040, 0x40c040, 0x4060ff, 0xffe040, 0xff80c0][n % 5], new THREE.Vector3(0, -0.6, 0), { g: 8, life: 0.25, s: 0.5, spread: 0.3 }); } }
       } else if (t < 2.9) { this.player.eating = 'chew'; this.place(c, 0, [-1.3, 0, 0.3], -0.1); const n = Math.floor((t - 1.7) / 0.4); if (once(30 + n)) this.sfx.crunch(0.6); }
       else if (t < 3.2) { this.player.eating = 'toss'; }
+      else done = true;
+    } else if (k === 'bucket') {
+      // popcorn: potrząsa kubełkiem (szelest, kulki podskakują); 6 garści — ręka nurkuje w kubełek, garść leci do ust łukiem,
+      // czasem kulka wypada i spada na ziemię, chrup-chrup-chrup i żucie, górka opada; na koniec głowa w tył i dosypuje resztę
+      // prosto z kubełka (kulki sypią się do ust), mlaśnięcie i pusty, zgnieciony kubełek leci w bok
+      const GR = 6, per = 1.15, t1 = 0.7 + GR * per, t2 = t1 + 1.5;
+      const heap = u.heap, h = u.size[1];
+      if (t < 0.7) {
+        this.player.eating = 'hold2'; this.place(c, 0, [-0.15 + Math.sin(t * 30) * 0.12, 0, Math.sin(t * 23) * 0.1]);
+        if (once(0)) this.sfx.rustle();
+        heap.children.forEach((m, i) => { m.position.y += Math.sin(t * 40 + i) * 0.0015; });
+      } else if (t < t1) {
+        const n = Math.floor((t - 0.7) / per), kk = ((t - 0.7) % per) / per;
+        this.place(c, 0.05, [-0.2, 0, 0.1], -0.06, 0.5);   // kubełek w lewej ręce, przed brzuchem
+        if (!c.extra || c.extra.userData.n !== n) {   // nowa garść
+          if (c.extra) this.model.body.remove(c.extra);
+          c.extra = handful(3 + (n % 3)); c.extra.userData.n = n; c.extra.scale.setScalar(c.S); this.model.body.add(c.extra);
+          c.drop = n % 2 === 0;   // co druga garść gubi kulkę
+        }
+        const top = tmpV.copy(c.front).add(new THREE.Vector3(0.02, h * c.S * 0.9 - 0.06, 0.01));
+        if (kk < 0.2) { this.player.eating = 'hold2'; c.extra.position.copy(top); c.extra.position.y -= Math.sin(kk / 0.2 * Math.PI) * 0.05; c.extra.visible = kk > 0.1; if (kk > 0.08 && once(10 + n * 5)) this.sfx.rustle(); }   // ręka nurkuje w kubełek
+        else if (kk < 0.45) {   // garść łukiem do ust
+          this.player.eating = 'bite';
+          const s = ease((kk - 0.2) / 0.25);
+          c.extra.position.lerpVectors(top, c.mouth, s); c.extra.position.y += Math.sin(s * Math.PI) * 0.06;
+          c.extra.rotation.y = s * 2;
+          if (c.drop && s > 0.5 && once(11 + n * 5)) { const k0 = c.extra.children.pop(); c.extra.remove(k0); const p = c.extra.getWorldPosition(new THREE.Vector3()); this.bits.spawn(p, 1, 0xfff2b8, new THREE.Vector3(0, 0.3, 0), { g: 9, life: 1.1, s: 1.3, spread: 0.6 }); }
+        } else {   // w buzi: 3 chrupnięcia, żucie
+          this.player.eating = kk < 0.7 ? 'bite' : 'chew';
+          c.extra.visible = false;
+          for (let j = 0; j < 3; j++) if (kk > 0.45 + j * 0.13 && once(12 + n * 5 + j)) { this.sfx.crunch(0.5 + Math.random() * 0.4); this.crumbs(0xfff2b8, 3); }
+          heap.position.y = h * (0.82 - (n + kk) / GR * 0.55);   // górka powoli opada
+          heap.scale.setScalar(1 - (n + kk) / GR * 0.25);
+        }
+      } else if (t < t2) {
+        // dosypka: kubełek do ust jak przy piciu, kulki lecą z krawędzi, chrupanie seriami
+        if (c.extra) { this.model.body.remove(c.extra); c.extra = null; }
+        this.player.eating = 'drink';
+        const g = ease((t - t1) / 0.35);
+        this.place(c, g, [-0.2 - 1.9 * g, 0, 0.1], 0.03 * g, 0.5 + 0.45 * g);
+        if (t > t1 + 0.35 && Math.random() < dt * 14) { const p = c.mesh.localToWorld(new THREE.Vector3(0, h, 0)); this.bits.spawn(p, 1, Math.random() < 0.7 ? 0xfff2b8 : 0xffe070, new THREE.Vector3(0, -0.4, 0), { g: 6, life: 0.3, s: 1.1, spread: 0.3 }); }
+        const nn = Math.floor((t - t1 - 0.35) / 0.25); if (t > t1 + 0.35 && once(60 + nn)) this.sfx.crunch(0.4 + Math.random() * 0.4);
+        if (t > t1 + 0.6) heap.visible = false;
+      } else if (t < t2 + 0.6) { this.player.eating = 'ahh'; this.place(c, 0.2, [-0.2, 0, 0.1]); if (once(90)) this.sfx.ahh(); }
+      else if (t < t2 + 0.9) { this.player.eating = 'hold2'; this.place(c, 0, [-0.2, 0, 0.1]); const s = 1 - ease((t - t2 - 0.6) / 0.2) * 0.5; c.mesh.scale.set(c.S * (1 + (1 - s) * 0.3), c.S * s, c.S * (1 + (1 - s) * 0.3)); if (once(91)) this.sfx.crush(); }
+      else if (t < t2 + 1.2) { this.player.eating = 'toss'; }
       else done = true;
     } else if (k === 'can' || k === 'slim') {
       // 0–0.6: otwiera (psst + bąbelki z góry), 3 łyki (głowa w tył, puszka coraz bardziej przechylona), „aaah”, zgniata puszkę i rzuca
