@@ -1,29 +1,29 @@
 // Magic Beach Motel — samodzielna strona z gry „Dom” (prośba #143): sam motel z basenem, pokój 207 tylko oknem,
 // telewizor z filmem, multiplayer po nicku. Moduły skopiowane z game/js (bez zmian poza models.js i worlds/motel.js).
 import * as THREE from 'three';
-import { World } from './world.js?v=2612111900';
-import { createCharacter } from './character.js?v=2612111900';
-import { Player } from './player.js?v=2612111900';
-import { GameCamera } from './camera.js?v=2612111900';
-import { Input } from './input.js?v=2612111900';
-import { TouchControls } from './touch.js?v=2612111900';
-import { buildMotelWorld } from './worlds/motel.js?v=2612111900';
-import { Music } from './music.js?v=2612111900';
-import { Dust } from './dust.js?v=2612111900';
-import { Net } from './net.js?v=2612111900';
-import { RemotePlayers } from './remote.js?v=2612111900';
-import { Footsteps } from './footsteps.js?v=2612111900';
-import { SplashFX } from './splash.js?v=2612111900';
-import { bbUi } from './bbui.js?v=2612111900';
-import { Smoke } from './bong.js?v=2612111900';
-import { ITEMS } from './items.js?v=2612111900';
-import { setNick } from './remote.js?v=2612111900';
-import { AirHockey } from './airhockey.js?v=2612111900';
-import { Voice } from './voice.js?v=2612111900';
-import { VendingMachine } from './vending.js?v=2612111900';
-import { Inventory } from './inventory.js?v=2612111900';
-import { SnackEater, SNACKS, holdInHand } from './snacks.js?v=2612111900';
-import { CinemaScreen, parseYouTube } from './youtube.js?v=2612111900';
+import { World } from './world.js?v=2612112000';
+import { createCharacter } from './character.js?v=2612112000';
+import { Player } from './player.js?v=2612112000';
+import { GameCamera } from './camera.js?v=2612112000';
+import { Input } from './input.js?v=2612112000';
+import { TouchControls } from './touch.js?v=2612112000';
+import { buildMotelWorld } from './worlds/motel.js?v=2612112000';
+import { Music } from './music.js?v=2612112000';
+import { Dust } from './dust.js?v=2612112000';
+import { Net } from './net.js?v=2612112000';
+import { RemotePlayers } from './remote.js?v=2612112000';
+import { Footsteps } from './footsteps.js?v=2612112000';
+import { SplashFX } from './splash.js?v=2612112000';
+import { bbUi } from './bbui.js?v=2612112000';
+import { Smoke } from './bong.js?v=2612112000';
+import { ITEMS } from './items.js?v=2612112000';
+import { setNick } from './remote.js?v=2612112000';
+import { AirHockey } from './airhockey.js?v=2612112000';
+import { Voice } from './voice.js?v=2612112000';
+import { VendingMachine } from './vending.js?v=2612112000';
+import { Inventory } from './inventory.js?v=2612112000';
+import { SnackEater, SNACKS, holdInHand } from './snacks.js?v=2612112000';
+import { CinemaScreen, parseYouTube } from './youtube.js?v=2612112000';
 
 // czcionka (Comic Sans / Comic Neue na telefonie) musi być gotowa, zanim gra narysuje napisy na canvasie (nicki, tablice, podpowiedzi)
 try { await Promise.race([Promise.all(['400 20px "Comic Sans MS"', '700 20px "Comic Sans MS"'].map((f) => document.fonts.load(f))), new Promise((r) => setTimeout(r, 2500))]); } catch { /* bez czekania */ }
@@ -609,6 +609,33 @@ function screenCamera() {
   const d = Math.max(h / 2 / tan, w / 2 / (tan * camera.aspect)) * 1.02;   // cały ekran w kadrze, bez względu na proporcje okna
   camera.position.set(s.x, s.y, s.z + d); camera.lookAt(s);
 }
+// płaczka „lats lats” przy basenie: pociesz ją 10 razy, a zabierze cię do kina (fotel obok niej) i puści podcast z Latsem
+const LATS_VIDEO = 'aaCT3PaVsoc', LATS_START = 736;   // youtube.com/watch?v=aaCT3PaVsoc&t=736s
+const LATS_LINES = ['chlip…', 'lats lats…', '*smark*', 'lats…?', 'lats lats', 'chlip chlip', 'lats :(', 'lats :|', 'lats :)'];
+let comfort = 0, latsT = 0;
+motel.ladyIt.action = () => {
+  clearTimeout(latsT);
+  if (++comfort < 10) { motel.lady.say(`${LATS_LINES[comfort - 1]} ${comfort}/10`); latsT = setTimeout(() => motel.lady.say('lats lats'), 15000); return; }
+  comfort = 0;
+  motel.lady.say('LATS! chodź do kina!');
+  latsT = setTimeout(() => motel.lady.say('lats lats'), 6000);
+  fadeTo(() => {
+    seated = motel.latsSeat;
+    teleport(seated.pos, seated.facing);
+    player.freeze(1e9, 'sit');
+    yt.play(LATS_VIDEO, LATS_START);   // dla wszystkich w kinie
+  });
+};
+// podczas podcastu z Latsem Lats w kinie co jakiś czas rzuca tekstem
+const LATS_QUIPS = ['zjadłbym kurczaka', 'muszę znaleźć beaty na epkę z Nogilem, a nie oglądać to', 'ej, a jest popcorn?', 'kto to w ogóle puścił', 'zjadłbym kebaba', 'lats lats… nudy', 'dobra, jeszcze 5 minut i idę nagrywać', 'kurczak z frytkami by wszedł'];
+let quipT = 8, quipOn = false;
+function updateLatsQuips(dt) {
+  if (yt.vid !== LATS_VIDEO || !cinema.inside(player.pos)) { quipT = 8; if (quipOn) { motel.cinemaLady.say('lats lats'); quipOn = false; } return; }
+  if ((quipT -= dt) > 0) return;
+  quipOn = !quipOn;
+  motel.cinemaLady.say(quipOn ? LATS_QUIPS[Math.floor(Math.random() * LATS_QUIPS.length)] : 'lats lats');
+  quipT = quipOn ? 6 : 12 + Math.random() * 14;   // tekst wisi 6 s, potem przerwa 12–26 s
+}
 // pulpit z tyłu sali: okienko na link do filmu
 const ytBox = document.createElement('div'); ytBox.id = 'yt-box';
 ytBox.innerHTML = '<div>Wklej link do filmu z YouTube</div><input type="text" maxlength="200" placeholder="https://youtu.be/..."><div class="yt-hint">Enter = puść dla wszystkich · Esc = anuluj</div>';
@@ -831,6 +858,7 @@ function frame() {
   // siedzi/leży: ruch albo skok = wstań
   else if (seated && (input.key('KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space') || (input.touchMove && Math.hypot(input.touchMove.x, input.touchMove.y) > 0.4) || input.touchJump)) getUp();   // (Enter otwiera czat)
   if (player.pos.y < -25) teleport(motel.spawn, motel.spawnFacing);   // wypadnięcie poza świat
+  updateLatsQuips(dt);
   cinema.update(t, yt.update(cinema.inside(player.pos), music.maxVolume > 0 ? music.userVolume : 0));   // film tylko w sali
   renderer.render(scene, camera);
   input.endFrame();

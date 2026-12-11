@@ -1,8 +1,8 @@
 // Postacie ze Świata Mięsa: zmutowane muskularne szczury i kasjer — człowiek-mumia-palec.
 import * as THREE from 'three';
-import { canvasTexture } from '../textures.js?v=2612111900';
-import { makeVape } from '../items.js?v=2612111900';
-import { saPerson, saHandY } from '../peds.js?v=2612111900';
+import { canvasTexture } from '../textures.js?v=2612112000';
+import { makeVape } from '../items.js?v=2612112000';
+import { saPerson, saHandY } from '../peds.js?v=2612112000';
 
 const lam = (color, extra = {}) => new THREE.MeshLambertMaterial({ color, ...extra });
 const outlineMat = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.BackSide });
@@ -381,17 +381,31 @@ export function createCryingLady() {
   }
 
   // dymek „lats lats” (stały, zawsze nad głową)
-  const tex = canvasTexture('latsBubble', 256, 128, (g, w, h) => {
-    g.clearRect(0, 0, w, h);
+  // dymek z tekstem (say() zmienia napis — licznik pocieszeń w main.js)
+  const cv = document.createElement('canvas'); cv.width = 384; cv.height = 128;
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  function say(text) {
+    const g = cv.getContext('2d'), w = cv.width;
+    g.clearRect(0, 0, w, 128);
+    g.font = 'bold 44px "Comic Sans MS", sans-serif';
+    let lines = [text], size = 44;
+    if (g.measureText(text).width > w - 60) {   // dłuższy tekst: dwie linijki mniejszą czcionką
+      const ws = text.split(' '); let best = [text, ''], bestW = Infinity;
+      g.font = `bold ${size = 26}px "Comic Sans MS", sans-serif`;
+      for (let i = 1; i < ws.length; i++) { const a = ws.slice(0, i).join(' '), b = ws.slice(i).join(' '), mw = Math.max(g.measureText(a).width, g.measureText(b).width); if (mw < bestW) { bestW = mw; best = [a, b]; } }
+      lines = best;
+    }
+    const bw = Math.min(w - 16, Math.max(200, Math.max(...lines.map(l => g.measureText(l).width)) + 44)), x0 = (w - bw) / 2;
     g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 5;
-    g.beginPath(); g.roundRect(8, 6, w - 16, 88, 22); g.moveTo(110, 93); g.lineTo(122, 120); g.lineTo(140, 93); g.fill(); g.stroke();
-    g.fillRect(112, 88, 26, 8);
-    g.fillStyle = '#000'; g.font = 'bold 44px "Comic Sans MS", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText('lats lats', w / 2, 52);
-  });
-  tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter;
+    g.beginPath(); g.roundRect(x0, 6, bw, 88, 22); g.moveTo(w / 2 - 14, 93); g.lineTo(w / 2 - 2, 120); g.lineTo(w / 2 + 16, 93); g.fill(); g.stroke();
+    g.fillRect(w / 2 - 12, 88, 26, 8);
+    g.fillStyle = '#000'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    lines.forEach((l, i) => g.fillText(l, w / 2, lines.length === 1 ? 52 : 34 + i * 34, bw - 24));
+    tex.needsUpdate = true;
+  }
+  say('lats lats');
   const bubble = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
-  bubble.scale.set(1.3, 0.65, 1); bubble.position.y = 2.0; bubble.renderOrder = 11;
+  bubble.scale.set(1.95, 0.65, 1); bubble.position.y = 2.0; bubble.renderOrder = 11;
   root.add(bubble);
 
   root.name = 'cryingLady'; body.name = 'body'; head.name = 'head'; mouth.name = 'mouth';
@@ -409,5 +423,5 @@ export function createCryingLady() {
       x.m.visible = k < 0.9;
     }
   }
-  return { root, update };
+  return { root, update, say };
 }
