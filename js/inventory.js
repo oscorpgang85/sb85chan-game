@@ -1,6 +1,6 @@
 // Ekwipunek postaci: pasek 6 slotów na dole ekranu (jak hotbar).
 // Te same przedmioty układają się w stos (do 9 w slocie). 1-6 = wybór slotu, Q = użyj, klik/dotyk w slot = użyj.
-import { ITEMS } from './items.js?v=2612111600';
+import { ITEMS } from './items.js?v=2612111800';
 
 const SLOTS = 6;
 const STACK = 9;

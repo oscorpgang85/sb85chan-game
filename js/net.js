@@ -179,6 +179,7 @@ export class Net {
     else if (d.t === 'ah' && d.id !== this.myId) this.h.onAh?.(d);
     else if (d.t === 'vm' && d.id !== this.myId) this.h.onVm?.(d);
     else if (d.t === 'tv' && d.id !== this.myId) this.h.onTv?.(d);
+    else if (d.t === 'pl') this.h.onList?.(Array.isArray(d.p) ? d.p.map(n => String(n).slice(0, 16)) : []);   // lista graczy ze stałego serwera
     else if (d.t === 'leave') this.h.onLeave(d.id);
     else if (d.t === 'full') this.fail('FULL');
   }

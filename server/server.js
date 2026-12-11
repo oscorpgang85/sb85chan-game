@@ -9,6 +9,7 @@ const PORT = process.env.PORT || 8080;
 const MAX = 300, TICK = 125, NEAR = 12, VIEW = 30, KEEP = 1500;
 const clients = new Map();   // id → { ws, st, seq, pos, sent: Map }
 let stats = { in: 0, out: 0 };
+let listDirty = false;   // lista graczy (nicki) zmieniła się → wyślij wszystkim przy najbliższym takcie
 
 const server = http.createServer((req, res) => {
   res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'access-control-allow-origin': '*' });
@@ -36,7 +37,7 @@ wss.on('connection', (ws) => {
     const c = clients.get(id);
     if (!c) return;
     d.id = id;
-    if (d.t === 's') { c.st = d; c.seq++; c.pos = { x: +d.x || 0, y: +d.y || 0, z: +d.z || 0 }; return; }
+    if (d.t === 's') { const n = String(d.n || '').slice(0, 16); if (c.nick !== n) { c.nick = n; listDirty = true; } c.st = d; c.seq++; c.pos = { x: +d.x || 0, y: +d.y || 0, z: +d.z || 0 }; return; }
     if (d.t === 'hb') return;
     if (d.t === 'c') d.m = String(d.m || '').slice(0, 120);
     const msg = JSON.stringify(d);
@@ -48,6 +49,7 @@ wss.on('connection', (ws) => {
   });
   const drop = () => {
     if (!id || !clients.delete(id)) return;
+    listDirty = true;
     const msg = JSON.stringify({ t: 'leave', id });
     for (const o of clients.values()) { o.sent.delete(id); send(o, msg); }
   };
@@ -76,6 +78,12 @@ setInterval(() => {
     if (pack.length) send(c, { t: 'b', s: pack });
   }
 }, TICK);
+setInterval(() => {
+  if (!listDirty) return;
+  listDirty = false;
+  const msg = JSON.stringify({ t: 'pl', p: [...clients.values()].filter(c => c.nick).map(c => c.nick) });
+  for (const c of clients.values()) send(c, msg);
+}, 1000);
 setInterval(() => { const hb = JSON.stringify({ t: 'hb' }); for (const c of clients.values()) send(c, hb); }, 2000);
 setInterval(() => { console.log(`gracze: ${clients.size}, odebrane/s: ${(stats.in / 30).toFixed(0)}, wysłane/s: ${(stats.out / 30).toFixed(0)}`); stats = { in: 0, out: 0 }; }, 30000);
 
