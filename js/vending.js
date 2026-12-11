@@ -4,8 +4,8 @@
 // Wpisz numer (11–54: rząd + kolumna) → spirala się kręci, przekąska wypada do okienka; klik w klapkę = zjedz.
 // Sieć: { t:'vm', k:kod } — inni widzą, jak przekąska wypada.
 import * as THREE from 'three';
-import { ITEMS } from './items.js?v=2612112100';
-import { SNACK_ROWS } from './snacks.js?v=2612112100';   // asortyment, modele i ikonki przekąsek
+import { ITEMS } from './items.js?v=2612112200';
+import { SNACK_ROWS } from './snacks.js?v=2612112200';   // asortyment, modele i ikonki przekąsek
 
 const W = 1.0, H = 1.9, D = 0.8;
 const CAV = { x0: -0.46, x1: 0.2, y0: 0.56, y1: 1.76 };   // wnętrze za szybą

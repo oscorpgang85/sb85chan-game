@@ -5,8 +5,8 @@
 //   lokalnie: x −8..8, z −11..11 (ekran na północy z = −11), wejście z tyłu (z = 11) na najwyższym podeście
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { canvasTexture } from '../textures.js?v=2612112100';
-import { makeBuilder } from '../builder.js?v=2612112100';
+import { canvasTexture } from '../textures.js?v=2612112200';
+import { makeBuilder } from '../builder.js?v=2612112200';
 
 const CZ = -400;                 // przesunięcie sali względem podwórka motelu
 const W = 8, D = 11, H = 7.2;    // pół szerokości, pół głębokości, wysokość
