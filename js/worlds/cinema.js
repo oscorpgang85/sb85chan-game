@@ -58,12 +58,16 @@ export function buildCinema(root, world, origin) {
   const curtainM = L(0xa01020, { emissive: 0x1a0204 });
 
   // ---------- podłoga, ściany, sufit ----------
-  B.box(-W, -0.3, -D, W, 0, D, carpetM, { tile: 2 });
-  B.box(-W - 0.3, 0, -D, -W, H, D, wallM, { tile: 1.5 });
-  B.box(W, 0, -D, W + 0.3, H, D, wallM, { tile: 1.5 });
-  B.box(-W, 0, -D - 0.3, W, H, -D, darkM);
-  B.wallZ(D + 0.15, -W, W, 0, H, wallM, wallM, [[-0.8, 0.8, BACK_Y + 2.3]]);   // tylna ściana z drzwiami (na wysokości podestu)
-  B.box(-W, H, -D, W, H + 0.3, D, L(0xffffff, { map: starsTex, emissive: 0xffffff, emissiveMap: starsTex }), { tile: 4 });
+  // grube ściany, sufit i podłoga (T): kamera opiera się o nie i nie zagląda na zewnątrz sali
+  const T = 2;
+  B.box(-W - T, -T, -D - T, W + T, 0, D + T, carpetM, { tile: 2 });
+  B.box(-W - T, 0, -D - T, -W, H, D + T, wallM, { tile: 1.5 });
+  B.box(W, 0, -D - T, W + T, H, D + T, wallM, { tile: 1.5 });
+  B.box(-W, 0, -D - T, W, H, -D, darkM);
+  B.wallZ(D + T / 2, -W, W, 0, H, wallM, wallM, [[-0.8, 0.8, BACK_Y + 2.3]], { t: T });   // tylna ściana z drzwiami (na wysokości podestu)
+  B.box(-0.8, 0, D, 0.8, BACK_Y, D + T, wallM);   // pod progiem drzwi
+  B.box(-0.8, BACK_Y, D + 0.03, 0.8, BACK_Y + 2.3, D + T, darkM);   // drzwi są tylko na ścianie — za nimi pełny mur
+  B.box(-W - T, H, -D - T, W + T, H + T, D + T, L(0xffffff, { map: starsTex, emissive: 0xffffff, emissiveMap: starsTex }), { tile: 4 });
 
   // panele akustyczne w złotych ramkach i kinkiety na bocznych ścianach
   const sconceM = glow(0xffc070);
@@ -193,9 +197,9 @@ export function buildCinema(root, world, origin) {
   const deskIt = world.addInteract(2.4 + ox, BACK_Y + 0.5, 8.0 + oz, 1.1, ''); deskIt.prompt = '[E] Puść film z YouTube';
   world.addRoom('Kino', -W + ox, -1, -D + oz, W + ox, H + 1, D + oz);
   return {
-    seats, exitIt, deskIt, screen, screenLight,
+    seats, exitIt, deskIt, screen, screenLight, beam,
     screenSize: { w: SCREEN.w, h: SCREEN.h },
-    entry: P(0, BACK_Y, D - 1.6),
+    entry: P(0, BACK_Y, D - 4.6),   // kawałek od tylnej ściany: kamera (4,5 m za postacią) mieści się w sali
     inside: (p) => Math.abs(p.x - ox) < W + 1 && Math.abs(p.z - oz) < D + 1 && p.y > -2 && p.y < H + 2,
     update(t, playing) { screenLight.intensity = playing ? 5 + Math.sin(t * 7) * 0.8 + Math.sin(t * 2.3) * 0.6 : 0; },
   };

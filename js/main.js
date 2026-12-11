@@ -599,6 +599,16 @@ net.h.onYt = (d) => yt.onMsg(d);
 motel.doorIt.prompt = '[E] Wejdź do kina';
 motel.doorIt.action = () => fadeTo(() => teleport(cinema.entry, Math.PI));
 cinema.exitIt.action = () => fadeTo(() => teleport(motel.doorSpot, 0));
+// siedząc w kinie: F / przycisk = widok samego ekranu (kamera tak, że film wypełnia obraz), jeszcze raz = zwykła kamera
+let screenView = false;
+const screenBtn = document.createElement('button'); screenBtn.id = 'screen-btn'; screenBtn.style.display = 'none'; document.body.append(screenBtn);
+screenBtn.addEventListener('click', (e) => { e.stopPropagation(); screenView = !screenView; });
+addEventListener('keydown', (e) => { if (e.code === 'KeyF' && !e.repeat && document.activeElement?.tagName !== 'INPUT' && screenBtn.style.display !== 'none') screenView = !screenView; });
+function screenCamera() {
+  const s = cinema.screen.position, { w, h } = cinema.screenSize, tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const d = Math.max(h / 2 / tan, w / 2 / (tan * camera.aspect)) * 1.02;   // cały ekran w kadrze, bez względu na proporcje okna
+  camera.position.set(s.x, s.y, s.z + d); camera.lookAt(s);
+}
 // pulpit z tyłu sali: okienko na link do filmu
 const ytBox = document.createElement('div'); ytBox.id = 'yt-box';
 ytBox.innerHTML = '<div>Wklej link do filmu z YouTube</div><input type="text" maxlength="200" placeholder="https://youtu.be/..."><div class="yt-hint">Enter = puść dla wszystkich · Esc = anuluj</div>';
@@ -794,6 +804,12 @@ function frame() {
     gcam.update(dt, input, player);
     if (camera.position.y < 0.1 && motel.inWater({ x: camera.position.x, y: -1, z: camera.position.z })) { camera.position.y = 0.1; camera.lookAt(gcam.target); }   // nad basenem nie pod taflę wody
   }
+  const watching = !!seated && cinema.inside(player.pos);   // siedzi w fotelu kinowym
+  if (!watching) screenView = false;
+  if (screenBtn.style.display !== (watching ? '' : 'none')) screenBtn.style.display = watching ? '' : 'none';
+  screenBtn.textContent = screenView ? 'Zwykły widok' : 'Pełny ekran';
+  if (screenView) screenCamera();
+  cinema.beam.visible = !screenView;   // snop projektora nie mgli filmu w widoku samego ekranu
   for (const it of ahIts) it.prompt = ah.label();
   if (ahMenu.style.display === 'flex' && (ah.me || !currentIt || !ahIts.includes(currentIt))) closeAhMenu();
 
