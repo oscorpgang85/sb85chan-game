@@ -1,30 +1,30 @@
 // Magic Beach Motel — samodzielna strona z gry „Dom” (prośba #143): sam motel z basenem, pokój 207 tylko oknem,
 // telewizor z filmem, multiplayer po nicku. Moduły skopiowane z game/js (bez zmian poza models.js i worlds/motel.js).
 import * as THREE from 'three';
-import { World } from './world.js?v=2612121300';
-import { createCharacter } from './character.js?v=2612121300';
-import { Player } from './player.js?v=2612121300';
-import { GameCamera } from './camera.js?v=2612121300';
-import { Input } from './input.js?v=2612121300';
-import { TouchControls } from './touch.js?v=2612121300';
-import { buildMotelWorld } from './worlds/motel.js?v=2612121300';
-import { Music } from './music.js?v=2612121300';
-import { Dust } from './dust.js?v=2612121300';
-import { Net } from './net.js?v=2612121300';
-import { RemotePlayers } from './remote.js?v=2612121300';
-import { Footsteps } from './footsteps.js?v=2612121300';
-import { SplashFX } from './splash.js?v=2612121300';
-import { bbUi } from './bbui.js?v=2612121300';
-import { Smoke } from './bong.js?v=2612121300';
-import { ITEMS } from './items.js?v=2612121300';
-import { setNick } from './remote.js?v=2612121300';
-import { AirHockey } from './airhockey.js?v=2612121300';
-import { Voice } from './voice.js?v=2612121300';
-import { VendingMachine } from './vending.js?v=2612121300';
-import { Inventory } from './inventory.js?v=2612121300';
-import { foldedHoodie, HOODIE_ICON } from './hoodie.js?v=2612121300';
-import { SnackEater, SNACKS, POPCORN, holdInHand } from './snacks.js?v=2612121300';
-import { CinemaScreen, parseYouTube } from './youtube.js?v=2612121300';
+import { World } from './world.js?v=2612121400';
+import { createCharacter } from './character.js?v=2612121400';
+import { Player } from './player.js?v=2612121400';
+import { GameCamera } from './camera.js?v=2612121400';
+import { Input } from './input.js?v=2612121400';
+import { TouchControls } from './touch.js?v=2612121400';
+import { buildMotelWorld } from './worlds/motel.js?v=2612121400';
+import { Music } from './music.js?v=2612121400';
+import { Dust } from './dust.js?v=2612121400';
+import { Net } from './net.js?v=2612121400';
+import { RemotePlayers } from './remote.js?v=2612121400';
+import { Footsteps } from './footsteps.js?v=2612121400';
+import { SplashFX } from './splash.js?v=2612121400';
+import { bbUi } from './bbui.js?v=2612121400';
+import { Smoke } from './bong.js?v=2612121400';
+import { ITEMS } from './items.js?v=2612121400';
+import { setNick } from './remote.js?v=2612121400';
+import { AirHockey } from './airhockey.js?v=2612121400';
+import { Voice } from './voice.js?v=2612121400';
+import { VendingMachine } from './vending.js?v=2612121400';
+import { Inventory } from './inventory.js?v=2612121400';
+import { foldedHoodie, HOODIE_ICON } from './hoodie.js?v=2612121400';
+import { SnackEater, SNACKS, POPCORN, holdInHand } from './snacks.js?v=2612121400';
+import { CinemaScreen, parseYouTube } from './youtube.js?v=2612121400';
 
 // czcionka (Comic Sans / Comic Neue na telefonie) musi być gotowa, zanim gra narysuje napisy na canvasie (nicki, tablice, podpowiedzi)
 try { await Promise.race([Promise.all(['400 20px "Comic Sans MS"', '700 20px "Comic Sans MS"'].map((f) => document.fonts.load(f))), new Promise((r) => setTimeout(r, 2500))]); } catch { /* bez czekania */ }
@@ -819,9 +819,10 @@ net.h.onAdmin = (d) => {
   try { localStorage.setItem('mbm-admin', adminKey); } catch { /* */ }
   if (!isAdmin) sysMsg('Jesteś adminem. Banujesz w tabelce graczy (Tab).');
   isAdmin = true; drawPlayers();
-  // bluza ze zdjęcia: admin dostaje ją raz (potem może ją wyrzucić i ktoś inny ją podniesie)
-  let given = false; try { given = !!localStorage.getItem('mbm-hoodie-given'); localStorage.setItem('mbm-hoodie-given', '1'); } catch { /* */ }
-  if (!given && !inv.slots.some(s => s?.id === 'hoodie') && inv.add('hoodie')) sysMsg('Masz w ekwipunku swoją niebieską bluzę (Q = załóż, G = wyrzuć).');
+  // bluzy ze zdjęcia: przy każdym wejściu admin ma ich w ekwipunku 6 (może je rozdawać — G = wyrzuć, inni podnoszą)
+  const have = () => inv.slots.reduce((n, s) => n + (s?.id === 'hoodie' ? s.count : 0), 0);
+  let added = 0; while (have() < 6 && inv.add('hoodie')) added++;
+  if (added) sysMsg(`Masz w ekwipunku ${have()} niebieskich bluz (Q = załóż, G = wyrzuć).`);
 };
 function chatOpen() { chatBox.style.display = 'block'; chatIn.value = ''; chatIn.focus(); input.down.clear(); }
 function chatClose() { chatBox.style.display = 'none'; chatIn.blur(); }
