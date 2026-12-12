@@ -20,16 +20,17 @@ function knit(g, w, h, base, rib = 0) {
   if (rib) for (let x = 0; x < w; x += rib) { g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(x, 0, rib / 3, h); }
 }
 // swoosh (sylwetka) w prostokącie x, y, w, h — tył przy lewym dolnym rogu, czubek w prawym górnym
-function swoosh(g, x, y, w, h) {
+function swooshPath(g, x, y, w, h) {
   const P = (u, v) => [x + u * w, y + v * h];
   g.beginPath();
-  g.moveTo(...P(0.1, 0.42));
-  g.bezierCurveTo(...P(-0.08, 0.7), ...P(-0.02, 1.02), ...P(0.22, 0.96));
-  g.bezierCurveTo(...P(0.4, 0.92), ...P(0.7, 0.62), ...P(1.0, 0.0));
-  g.bezierCurveTo(...P(0.7, 0.42), ...P(0.4, 0.7), ...P(0.24, 0.74));
-  g.bezierCurveTo(...P(0.08, 0.78), ...P(0.02, 0.62), ...P(0.1, 0.42));
-  g.closePath(); g.fill();
+  g.moveTo(...P(0.2, 0.3));                                              // czubek zawinięcia (tył)
+  g.bezierCurveTo(...P(0.0, 0.55), ...P(-0.02, 0.95), ...P(0.25, 0.98));  // w dół wokół pięty
+  g.bezierCurveTo(...P(0.45, 1.0), ...P(0.7, 0.7), ...P(1.0, 0.0));       // dolna krawędź do czubka
+  g.bezierCurveTo(...P(0.65, 0.45), ...P(0.45, 0.6), ...P(0.32, 0.62));   // górna krawędź z powrotem (gruby środek)
+  g.bezierCurveTo(...P(0.2, 0.64), ...P(0.14, 0.5), ...P(0.2, 0.3));
+  g.closePath();
 }
+function swoosh(g, x, y, w, h) { swooshPath(g, x, y, w, h); g.fill(); }
 // przeszycia: przerywana jasna linia (szwy na kieszeni, ściągaczach)
 function stitch(g, x0, y0, x1, y1) { g.save(); g.strokeStyle = 'rgba(190,200,255,.55)'; g.lineWidth = 2; g.setLineDash([6, 5]); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); g.restore(); }
 // cień i fałdy materiału: boki ciemniejsze (bryła), miękkie zmarszczki pod pachami i przy ściągaczu
@@ -44,23 +45,21 @@ function folds(g, w, h) {
   }
   for (let i = 0; i < 7; i++) { const x = 330 + i * 60 + Math.random() * 20; fold(x, h - 20, x + 10, h - 90 - Math.random() * 40, 0.22); }   // przy ściągaczu
 }
-// przód: mały swoosh wysoko na piersi (pod brodą — widać go mimo dużej głowy), pod nim tekst jak na zdjęciu.
-// Na walcu (thetaStart = π) środek przodu to x = w/2; y na płótnie → wysokość: 0 = góra tułowia, 512 = dół.
+// przód jak na zdjęciu: sześć linijek tekstu podobnej wielkości, a za środkowymi (3.–5.) duży biały swoosh czubkiem
+// w górę w prawo — litery, które na niego wchodzą, są niebieskie. Całość wysoko na piersi (pod brodą), żeby duża głowa
+// postaci jej nie zasłaniała. Na walcu (thetaStart = π) środek przodu to x = w/2; y na płótnie: 0 = góra tułowia.
 function printTex() {
   return tex(1024, 512, (g, w, h) => {
     knit(g, w, h, BLUE);
     folds(g, w, h);
     g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(w * 0.25 - 2, 0, 4, h); g.fillRect(w * 0.75 - 2, 0, 4, h);   // szwy boczne
     stitch(g, 0, h - 26, w, h - 26);   // przeszycie nad ściągaczem
-    g.fillStyle = '#f4f6ff'; g.textBaseline = 'alphabetic';
-    swoosh(g, 452, 78, 120, 44);
-    const x0 = 404, L = (txt, y, size, weight = 'bold') => { g.font = `${weight} ${size}px Arial, Helvetica, sans-serif`; g.fillText(txt, x0, y, 220); };
-    L('Nike® International', 168, 23);
-    L('Goddess of Victory', 194, 23);
-    L('MCMLXXI', 226, 29);
-    L('U.S.A. 1970’s', 252, 20);
-    L('Designed for sport,', 277, 19, '600');
-    L('Made for life.', 300, 19, '600');
+    const x0 = 398, lines = [['Nike® International', 104], ['Goddess of Victory', 134], ['MCMLXXI', 164], ['U.S.A. 1970’s', 194], ['Designed for sport,', 224], ['Made for life.', 254]];
+    const text = () => { g.font = 'bold 25px Arial, Helvetica, sans-serif'; g.textBaseline = 'alphabetic'; for (const [t, y] of lines) g.fillText(t, x0, y, 232); };
+    const sw = [372, 126, 300, 158];   // x, y, szer., wys. swoosha
+    g.save(); g.shadowColor = 'rgba(0,0,40,.6)'; g.shadowBlur = 6; g.fillStyle = '#ffffff'; swoosh(g, ...sw); g.restore();   // biały, z lekkim cieniem — mocno odcina się od granatu
+    text();
+    g.save(); swooshPath(g, ...sw); g.clip(); g.fillStyle = BLUE; text(); g.restore();   // litery na swooshu — niebieskie
   });
 }
 
