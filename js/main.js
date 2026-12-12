@@ -1,30 +1,30 @@
 // Magic Beach Motel — samodzielna strona z gry „Dom” (prośba #143): sam motel z basenem, pokój 207 tylko oknem,
 // telewizor z filmem, multiplayer po nicku. Moduły skopiowane z game/js (bez zmian poza models.js i worlds/motel.js).
 import * as THREE from 'three';
-import { World } from './world.js?v=2612130010';
-import { createCharacter } from './character.js?v=2612130010';
-import { Player } from './player.js?v=2612130010';
-import { GameCamera } from './camera.js?v=2612130010';
-import { Input } from './input.js?v=2612130010';
-import { TouchControls } from './touch.js?v=2612130010';
-import { buildMotelWorld } from './worlds/motel.js?v=2612130010';
-import { Music } from './music.js?v=2612130010';
-import { Dust } from './dust.js?v=2612130010';
-import { Net } from './net.js?v=2612130010';
-import { RemotePlayers } from './remote.js?v=2612130010';
-import { Footsteps } from './footsteps.js?v=2612130010';
-import { SplashFX } from './splash.js?v=2612130010';
-import { bbUi } from './bbui.js?v=2612130010';
-import { Smoke } from './bong.js?v=2612130010';
-import { ITEMS } from './items.js?v=2612130010';
-import { setNick } from './remote.js?v=2612130010';
-import { AirHockey } from './airhockey.js?v=2612130010';
-import { Voice } from './voice.js?v=2612130010';
-import { VendingMachine } from './vending.js?v=2612130010';
-import { Inventory } from './inventory.js?v=2612130010';
-import { foldedHoodie, HOODIE_ICON } from './hoodie.js?v=2612130010';
-import { SnackEater, SNACKS, POPCORN, holdInHand } from './snacks.js?v=2612130010';
-import { CinemaScreen, parseYouTube } from './youtube.js?v=2612130010';
+import { World } from './world.js?v=2612130030';
+import { createCharacter } from './character.js?v=2612130030';
+import { Player } from './player.js?v=2612130030';
+import { GameCamera } from './camera.js?v=2612130030';
+import { Input } from './input.js?v=2612130030';
+import { TouchControls } from './touch.js?v=2612130030';
+import { buildMotelWorld } from './worlds/motel.js?v=2612130030';
+import { Music } from './music.js?v=2612130030';
+import { Dust } from './dust.js?v=2612130030';
+import { Net } from './net.js?v=2612130030';
+import { RemotePlayers } from './remote.js?v=2612130030';
+import { Footsteps } from './footsteps.js?v=2612130030';
+import { SplashFX } from './splash.js?v=2612130030';
+import { bbUi } from './bbui.js?v=2612130030';
+import { Smoke } from './bong.js?v=2612130030';
+import { ITEMS } from './items.js?v=2612130030';
+import { setNick } from './remote.js?v=2612130030';
+import { AirHockey } from './airhockey.js?v=2612130030';
+import { Voice } from './voice.js?v=2612130030';
+import { VendingMachine } from './vending.js?v=2612130030';
+import { Inventory } from './inventory.js?v=2612130030';
+import { foldedHoodie, HOODIE_ICON } from './hoodie.js?v=2612130030';
+import { SnackEater, SNACKS, POPCORN, holdInHand } from './snacks.js?v=2612130030';
+import { CinemaScreen, parseYouTube } from './youtube.js?v=2612130030';
 
 // czcionka (Comic Sans / Comic Neue na telefonie) musi być gotowa, zanim gra narysuje napisy na canvasie (nicki, tablice, podpowiedzi)
 try { await Promise.race([Promise.all(['400 20px "Comic Sans MS"', '700 20px "Comic Sans MS"'].map((f) => document.fonts.load(f))), new Promise((r) => setTimeout(r, 2500))]); } catch { /* bez czekania */ }
@@ -823,9 +823,9 @@ net.h.onAdmin = (d) => {
   try { localStorage.setItem('mbm-admin', adminKey); } catch { /* */ }
   if (!isAdmin) sysMsg('Jesteś adminem. Ban i mute w tabelce graczy (Tab).');
   isAdmin = true; drawPlayers();
-  // bluzy ze zdjęcia: przy każdym wejściu admin ma ich w ekwipunku 6 (może je rozdawać — G = wyrzuć, inni podnoszą)
+  // bluzy ze zdjęcia: przy każdym wejściu admin ma ich w ekwipunku 9 (może je rozdawać — G = wyrzuć, inni podnoszą)
   const have = () => inv.slots.reduce((n, s) => n + (s?.id === 'hoodie' ? s.count : 0), 0);
-  let added = 0; while (have() < 6 && inv.add('hoodie')) added++;
+  let added = 0; while (have() < 9 && inv.add('hoodie')) added++;
   if (added) sysMsg(`Masz w ekwipunku ${have()} niebieskich bluz (Q = załóż, G = wyrzuć).`);
 };
 net.h.onMuted = (on) => sysMsg(on ? 'Admin cię wyciszył — inni nie widzą twojego czatu ani nie słyszą mikrofonu.' : 'Admin zdjął ci wyciszenie.');

@@ -4,8 +4,8 @@
 // więc z przodu postać wygląda dokładnie jak na obrazku.
 // Postać patrzy w +Z (lokalnie). Pozycja grupy = stopy.
 import * as THREE from 'three';
-import { imageTexture } from './textures.js?v=2612130010';
-import { buildHoodie } from './hoodie.js?v=2612130010';
+import { imageTexture } from './textures.js?v=2612130030';
+import { buildHoodie } from './hoodie.js?v=2612130030';
 
 const CYAN = 0x00ffff;    // dokładnie jak w Paincie
 const BLACK = 0x000000;
