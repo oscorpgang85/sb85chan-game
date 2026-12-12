@@ -58,8 +58,9 @@ function printTex() {
     const text = () => { g.font = 'bold 25px Arial, Helvetica, sans-serif'; g.textBaseline = 'alphabetic'; for (const [t, y] of lines) g.fillText(t, x0, y, 232); };
     const sw = [372, 126, 300, 158];   // x, y, szer., wys. swoosha
     g.save(); g.shadowColor = 'rgba(0,0,40,.6)'; g.shadowBlur = 6; g.fillStyle = '#ffffff'; swoosh(g, ...sw); g.restore();   // biały, z lekkim cieniem — mocno odcina się od granatu
-    text();
-    g.save(); swooshPath(g, ...sw); g.clip(); g.fillStyle = BLUE; text(); g.restore();   // litery na swooshu — niebieskie
+    g.fillStyle = '#ffffff'; text();
+    // wszystkie litery białe; na białym swooshu dostają granatowy kontur, żeby było je widać
+    g.save(); swooshPath(g, ...sw); g.clip(); g.strokeStyle = BLUE_D; g.lineWidth = 4; g.lineJoin = 'round'; g.font = 'bold 25px Arial, Helvetica, sans-serif'; for (const [t, y] of lines) g.strokeText(t, x0, y, 232); g.fillStyle = '#ffffff'; text(); g.restore();
   });
 }
 
