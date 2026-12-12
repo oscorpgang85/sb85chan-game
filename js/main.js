@@ -416,7 +416,10 @@ function playerNicks() {
 function drawPlayers() {
   const list = playerNicks();
   playersBtn.textContent = `Gracze: ${list.length}`;
-  if (playersBox.style.display !== 'block') return;
+  if (playersBox.style.display !== 'block') { drawPlayers.key = ''; return; }
+  const key = JSON.stringify([list, isAdmin, net.myId]);
+  if (key === drawPlayers.key) return;   // bez zmian — nie przerysowuj (inaczej kliknięcie w BAN trafia w znikający przycisk)
+  drawPlayers.key = key;
   playersBox.replaceChildren();
   const h = document.createElement('div'); h.className = 'ph'; h.textContent = `Gracze na serwerze (${list.length})`; playersBox.append(h);
   const t = document.createElement('table');
@@ -431,8 +434,9 @@ function drawPlayers() {
     if (admin) td.append(' ★');   // admin
     if (isAdmin && id && !me && !admin) {   // admin: ban z tabelki
       const b = Object.assign(document.createElement('button'), { className: 'ban-btn', textContent: 'BAN' });
-      b.addEventListener('click', (e) => { e.stopPropagation(); if (confirm(`Zbanować ${n}?`)) net.send({ t: 'ban', target: id }); });
-      tr.insertCell().append(b);
+      // potwierdzenie drugim kliknięciem (okienko confirm() bywa blokowane w ramce na stronie sklepu)
+      b.addEventListener('click', (e) => { e.stopPropagation(); if (b.dataset.sure) net.send({ t: 'ban', target: id }); else { b.dataset.sure = 1; b.textContent = 'NA PEWNO?'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'BAN'; }, 3000); } });
+      td.append(b);   // zaraz przy nicku
     }
   });
   playersBox.append(t);
