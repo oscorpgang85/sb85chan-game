@@ -68,10 +68,18 @@ export class Net {
       let ws;
       try { ws = new WebSocket(url); } catch { this.fail('Nie udało się połączyć z lobby SERVER.'); return; }
       const conn = this.conn = { get open() { return ws.readyState === 1; }, send: (d) => { if (ws.readyState === 1) ws.send(JSON.stringify(d)); }, close: () => { try { ws.close(); } catch { /* */ } } };
-      ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', pid }));
+      let cid = ''; try { cid = localStorage.getItem('mbm-cid') || ''; if (!cid) localStorage.setItem('mbm-cid', cid = 'c' + Math.random().toString(36).slice(2, 14)); } catch { /* */ }   // id urządzenia (bany)
+      let k = ''; try { k = localStorage.getItem('mbm-admin') || ''; } catch { /* */ }
+      ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', pid, cid, k }));
       ws.onmessage = (e) => {
         let d; try { d = JSON.parse(e.data); } catch { return; }
         if (this.conn !== conn) return;
+        // tylko od stałego serwera (nie od hostów w przeglądarkach): ban, admin, przedmioty na ziemi
+        if (d?.t === 'banned') { this.fail('BANNED'); return; }
+        if (d?.t === 'admin') { this.h.onAdmin?.(d); return; }
+        if (d?.t === 'items') { this.h.onItems?.(Array.isArray(d.l) ? d.l : []); return; }
+        if (d?.t === 'got') { this.h.onGot?.(String(d.k)); return; }
+        if (d?.t === 'pl') { const p = Array.isArray(d.p) ? d.p : [], ids = Array.isArray(d.i) ? d.i : [], adm = new Set(Array.isArray(d.a) ? d.a : []); this.h.onList?.(p.map((n, k) => ({ n: String(n).slice(0, 16), id: String(ids[k] || ''), admin: adm.has(ids[k]) }))); return; }
         if (d && d.t === 'id') {
           clearTimeout(this.timer); this.myId = d.id; this.lastHost = performance.now(); this.h.onJoined('SERVER');
           clearInterval(this.hbTimer);
@@ -181,7 +189,6 @@ export class Net {
     else if (d.t === 'vm' && d.id !== this.myId) this.h.onVm?.(d);
     else if (d.t === 'tv' && d.id !== this.myId) this.h.onTv?.(d);
     else if ((d.t === 'yt' || d.t === 'ytq') && d.id !== this.myId) this.h.onYt?.(d);
-    else if (d.t === 'pl') this.h.onList?.(Array.isArray(d.p) ? d.p.map(n => String(n).slice(0, 16)) : []);   // lista graczy ze stałego serwera
     else if (d.t === 'leave') this.h.onLeave(d.id);
     else if (d.t === 'full') this.fail('FULL');
   }

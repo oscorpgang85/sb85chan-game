@@ -4,7 +4,8 @@
 // więc z przodu postać wygląda dokładnie jak na obrazku.
 // Postać patrzy w +Z (lokalnie). Pozycja grupy = stopy.
 import * as THREE from 'three';
-import { imageTexture } from './textures.js?v=2612112200';
+import { imageTexture } from './textures.js?v=2612121200';
+import { buildHoodie } from './hoodie.js?v=2612121200';
 
 const CYAN = 0x00ffff;    // dokładnie jak w Paincie
 const BLACK = 0x000000;
@@ -361,6 +362,16 @@ export function createCharacter(skinName = 'postac') {
     ({ legs, arms, hands, head, ears } = P);
     stars.position.y = P.starY;
     head.add(stars);
+    if (hoodieOn) attachHoodie();
+  }
+  // bluza ze zdjęcia (hoodie.js): tułów na ciało, rękawy na ramiona; po zmianie skina doczepia się na nowo
+  let hoodie = null, hoodieOn = false;
+  function attachHoodie() { body.add(hoodie.torso); hoodie.sleeves.forEach((s, i) => arms[i].add(s)); }
+  function setHoodie(on) {
+    if (!!on === hoodieOn) return;
+    hoodieOn = !!on;
+    if (on) { hoodie ||= buildHoodie(); attachHoodie(); }
+    else { hoodie.torso.removeFromParent(); hoodie.sleeves.forEach(s => s.removeFromParent()); }
   }
   setSkin(skinName);
 
@@ -715,5 +726,5 @@ export function createCharacter(skinName = 'postac') {
   }
 
   // dłoń do trzymania przedmiotów (łom, telefon): prawa ręka postaci = arms[0]
-  return { root, body, animate, mouthWorld, setSkin, get skin() { return skin; }, get rightHand() { return hands[0]; }, get head() { return head; }, get mouth() { return P.mouth; } };
+  return { root, body, animate, mouthWorld, setSkin, setHoodie, get hoodie() { return hoodieOn; }, get skin() { return skin; }, get rightHand() { return hands[0]; }, get head() { return head; }, get mouth() { return P.mouth; } };
 }

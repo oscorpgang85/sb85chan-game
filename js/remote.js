@@ -1,7 +1,7 @@
 // Inni gracze z lobby: model postaci (skin z wiadomości), płynne dociąganie pozycji i obrotu,
 // animacje te same co u własnej postaci (animate dostaje „udawanego gracza” z przesłanym stanem).
 import * as THREE from 'three';
-import { createCharacter } from './character.js?v=2612112200';
+import { createCharacter } from './character.js?v=2612121200';
 
 export function setNick(r, nick) {
   r.nick = nick;
@@ -41,6 +41,7 @@ export class RemotePlayers {
       this.map.set(d.id, r);
     }
     if (r.model.skin !== d.skin) r.model.setSkin(d.skin);
+    r.model.setHoodie(!!d.hd);
     if (d.n && r.nick !== d.n) setNick(r, String(d.n).slice(0, 16));   // prośba #143: nick nad głową
     r.target.set(d.x, d.y, d.z);
     r.targetFacing = d.f;

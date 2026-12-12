@@ -1,29 +1,30 @@
 // Magic Beach Motel — samodzielna strona z gry „Dom” (prośba #143): sam motel z basenem, pokój 207 tylko oknem,
 // telewizor z filmem, multiplayer po nicku. Moduły skopiowane z game/js (bez zmian poza models.js i worlds/motel.js).
 import * as THREE from 'three';
-import { World } from './world.js?v=2612112200';
-import { createCharacter } from './character.js?v=2612112200';
-import { Player } from './player.js?v=2612112200';
-import { GameCamera } from './camera.js?v=2612112200';
-import { Input } from './input.js?v=2612112200';
-import { TouchControls } from './touch.js?v=2612112200';
-import { buildMotelWorld } from './worlds/motel.js?v=2612112200';
-import { Music } from './music.js?v=2612112200';
-import { Dust } from './dust.js?v=2612112200';
-import { Net } from './net.js?v=2612112200';
-import { RemotePlayers } from './remote.js?v=2612112200';
-import { Footsteps } from './footsteps.js?v=2612112200';
-import { SplashFX } from './splash.js?v=2612112200';
-import { bbUi } from './bbui.js?v=2612112200';
-import { Smoke } from './bong.js?v=2612112200';
-import { ITEMS } from './items.js?v=2612112200';
-import { setNick } from './remote.js?v=2612112200';
-import { AirHockey } from './airhockey.js?v=2612112200';
-import { Voice } from './voice.js?v=2612112200';
-import { VendingMachine } from './vending.js?v=2612112200';
-import { Inventory } from './inventory.js?v=2612112200';
-import { SnackEater, SNACKS, POPCORN, holdInHand } from './snacks.js?v=2612112200';
-import { CinemaScreen, parseYouTube } from './youtube.js?v=2612112200';
+import { World } from './world.js?v=2612121200';
+import { createCharacter } from './character.js?v=2612121200';
+import { Player } from './player.js?v=2612121200';
+import { GameCamera } from './camera.js?v=2612121200';
+import { Input } from './input.js?v=2612121200';
+import { TouchControls } from './touch.js?v=2612121200';
+import { buildMotelWorld } from './worlds/motel.js?v=2612121200';
+import { Music } from './music.js?v=2612121200';
+import { Dust } from './dust.js?v=2612121200';
+import { Net } from './net.js?v=2612121200';
+import { RemotePlayers } from './remote.js?v=2612121200';
+import { Footsteps } from './footsteps.js?v=2612121200';
+import { SplashFX } from './splash.js?v=2612121200';
+import { bbUi } from './bbui.js?v=2612121200';
+import { Smoke } from './bong.js?v=2612121200';
+import { ITEMS } from './items.js?v=2612121200';
+import { setNick } from './remote.js?v=2612121200';
+import { AirHockey } from './airhockey.js?v=2612121200';
+import { Voice } from './voice.js?v=2612121200';
+import { VendingMachine } from './vending.js?v=2612121200';
+import { Inventory } from './inventory.js?v=2612121200';
+import { foldedHoodie, HOODIE_ICON } from './hoodie.js?v=2612121200';
+import { SnackEater, SNACKS, POPCORN, holdInHand } from './snacks.js?v=2612121200';
+import { CinemaScreen, parseYouTube } from './youtube.js?v=2612121200';
 
 // czcionka (Comic Sans / Comic Neue na telefonie) musi być gotowa, zanim gra narysuje napisy na canvasie (nicki, tablice, podpowiedzi)
 try { await Promise.race([Promise.all(['400 20px "Comic Sans MS"', '700 20px "Comic Sans MS"'].map((f) => document.fonts.load(f))), new Promise((r) => setTimeout(r, 2500))]); } catch { /* bez czekania */ }
@@ -131,11 +132,13 @@ motel.vapeIt.action = () => {
 const curVape = () => { const c = inv.current; return c && c.id.startsWith('vape_') ? ITEMS[c.id] : null; };
 // Q / klik w slot: e-papieros = zaciąganie (trzymaj Q), przekąska / napój = animacja jedzenia / picia (snacks.js)
 const eater = new SnackEater(scene, world, model, player, footsteps);
+ITEMS.hoodie = { name: 'Niebieska bluza', verb: 'Załóż', icon: HOODIE_ICON };   // bluza ze zdjęcia: Q = załóż / zdejmij, G = wyrzuć
 ITEMS[POPCORN.id] = { name: POPCORN.name, verb: POPCORN.verb, icon: POPCORN.icon, make: POPCORN.make, snack: POPCORN };   // kubełek z wózka w kinie
 function useItem() {
   const c = inv.current;
   if (!c) return;
   if (c.id.startsWith('vape_')) { if (!eater.busy) useVape(); }   // (nie w trakcie jedzenia)
+  else if (c.id === 'hoodie') wearHoodie(!model.hoodie);
   else if (c.id.startsWith('snack_') && !eater.busy && !held) {
     const def = SNACKS[c.id] || ITEMS[c.id]?.snack;
     if (def && eater.start(def)) inv.consume(inv.selected);
@@ -367,7 +370,7 @@ const seenAt = new Map();   // id → kiedy ostatnio przyszedł stan
 const countPlayers = () => {};   // (bez licznika w rogu — prośba użytkownika)
 const net = new Net({
   onHosted: () => { showMessage(`Serwer ${srv} — grasz jako ${myNick}.`); countPlayers(); },
-  onJoined: () => { serverFails = 0; showMessage(mode === 'server' ? `Grasz jako ${myNick}.` : `Serwer ${srv} — grasz jako ${myNick}.`); countPlayers(); },
+  onJoined: () => { serverFails = 0; if (mode === 'server' && adminKey) net.send({ t: 'admin', k: adminKey }); showMessage(mode === 'server' ? `Grasz jako ${myNick}.` : `Serwer ${srv} — grasz jako ${myNick}.`); countPlayers(); },
   onPeerJoined: () => showMessage('Ktoś wszedł na serwer!'),
   onState: (d) => { const fresh = !remotes.map.has(d.id); remotes.onState(d); seenAt.set(d.id, performance.now()); if (fresh) { countPlayers(); voice?.onJoin(d.id); } },
   onLeave: (id) => { remotes.remove(id); countPlayers(); voice?.onLeave(id); },
@@ -375,6 +378,7 @@ const net = new Net({
   // nie ma lobby → zostajesz hostem; host wyszedł → łączysz się od nowa (losowe opóźnienie, żeby nie wszyscy naraz)
   onClosed: (reason) => {
     remotes.clear(); countPlayers(); voice?.reset();
+    if (reason === 'BANNED') { sysMsg('Zostałeś zbanowany na tym serwerze.'); return; }   // bez ponownego łączenia
     // najpierw stały serwer (host.html u właściciela); jak go nie ma albo nie odpowiada → zwykłe serwery w przeglądarkach graczy
     if (mode === 'server') {
       serverFails++;
@@ -406,8 +410,8 @@ let serverList = null;
 const playersBtn = document.createElement('button'); playersBtn.id = 'players-btn'; document.body.append(playersBtn);
 const playersBox = document.createElement('div'); playersBox.id = 'players-box'; document.body.append(playersBox);
 function playerNicks() {
-  if (mode === 'server' && serverList) return serverList;
-  return [myNick, ...[...remotes.map.values()].map(r => r.nick || 'Gracz')].filter(Boolean);
+  if (mode === 'server' && serverList) return serverList;   // [{ n, id, admin }]
+  return [myNick, ...[...remotes.map.values()].map(r => r.nick || 'Gracz')].filter(Boolean).map(n => ({ n }));
 }
 function drawPlayers() {
   const list = playerNicks();
@@ -417,12 +421,19 @@ function drawPlayers() {
   const h = document.createElement('div'); h.className = 'ph'; h.textContent = `Gracze na serwerze (${list.length})`; playersBox.append(h);
   const t = document.createElement('table');
   let mine = false;
-  [...list].sort((a, b) => a.localeCompare(b, 'pl')).forEach((n, i) => {
+  [...list].sort((a, b) => a.n.localeCompare(b.n, 'pl')).forEach(({ n, id, admin }, i) => {
     const tr = t.insertRow();
     tr.insertCell().textContent = i + 1;
     const td = tr.insertCell();
-    if (n === myNick && !mine) { mine = true; td.append(Object.assign(document.createElement('b'), { textContent: n })); }   // własny nick na biało
+    const me = id ? id === net.myId : n === myNick && !mine;
+    if (me) { mine = true; td.append(Object.assign(document.createElement('b'), { textContent: n })); }   // własny nick na biało
     else td.textContent = n;
+    if (admin) td.append(' ★');   // admin
+    if (isAdmin && id && !me && !admin) {   // admin: ban z tabelki
+      const b = Object.assign(document.createElement('button'), { className: 'ban-btn', textContent: 'BAN' });
+      b.addEventListener('click', (e) => { e.stopPropagation(); if (confirm(`Zbanować ${n}?`)) net.send({ t: 'ban', target: id }); });
+      tr.insertCell().append(b);
+    }
   });
   playersBox.append(t);
 }
@@ -660,6 +671,35 @@ function updateLatsQuips(dt) {
 }
 // wózek w kinie: kubełek popcornu do ekwipunku (jedzenie: Q / klik w slot, jak przekąski z automatu)
 cinema.popIt.action = () => { if (inv.add(POPCORN.id)) inv.select(inv.slots.findIndex(s => s && s.id === POPCORN.id)); else showMessage('Plecak pełny'); };
+// ---------- bluza: zakładanie, wyrzucanie na ziemię, podnoszenie (przedmioty na ziemi trzyma serwer — widzą je wszyscy) ----------
+function wearHoodie(on) {
+  model.setHoodie(on);
+  ITEMS.hoodie.verb = on ? 'Zdejmij' : 'Załóż'; inv.render();
+  try { localStorage.setItem('mbm-hoodie-on', on ? '1' : ''); } catch { /* */ }
+}
+try { if (localStorage.getItem('mbm-hoodie-on') && inv.slots.some(s => s?.id === 'hoodie')) wearHoodie(true); } catch { /* */ }
+addEventListener('keydown', (e) => {
+  if (e.code !== 'KeyG' || e.repeat || document.activeElement?.tagName === 'INPUT' || inv.current?.id !== 'hoodie') return;
+  if (mode !== 'server' || !net.connected) { sysMsg('Wyrzucać można tylko na głównym serwerze.'); return; }
+  const f = player.facing;
+  net.send({ t: 'drop', k: 'hoodie', x: r2(player.pos.x + Math.sin(f) * 0.8), y: r2(player.pos.y), z: r2(player.pos.z + Math.cos(f) * 0.8) });
+  inv.consume(inv.selected);
+  if (!inv.slots.some(s => s?.id === 'hoodie')) wearHoodie(false);
+});
+const ground = new Map();   // iid → { mesh, it }
+net.h.onItems = (list) => {
+  const ids = new Set(list.map(l => String(l.i)));
+  for (const [iid, g] of ground) if (!ids.has(iid)) { scene.remove(g.mesh); world.interactables.splice(world.interactables.indexOf(g.it), 1); ground.delete(iid); }
+  for (const l of list) {
+    const iid = String(l.i);
+    if (ground.has(iid) || l.k !== 'hoodie' || ![l.x, l.y, l.z].every(Number.isFinite)) continue;
+    const mesh = foldedHoodie(); mesh.position.set(l.x, l.y, l.z); mesh.rotation.y = Math.random() * 6; scene.add(mesh);
+    const it = world.addInteract(l.x, l.y + 0.3, l.z, 1.3, ''); it.prompt = '[E] Podnieś bluzę';
+    it.action = () => net.send({ t: 'pick', iid });
+    ground.set(iid, { mesh, it });
+  }
+};
+net.h.onGot = (k) => { if (k === 'hoodie' && inv.add('hoodie')) inv.select(inv.slots.findIndex(s => s?.id === 'hoodie')); };
 // sterowanie filmem w kinie (dla wszystkich): ⏪ 10 s, pauza, 10 s ⏩ — przyciski albo J / P / L
 const ytCtl = document.createElement('div'); ytCtl.id = 'yt-ctl'; ytCtl.style.display = 'none';
 ytCtl.innerHTML = '<button data-a="-30">«30</button><button data-a="-10">«10</button><button data-a="p"></button><button data-a="10">10»</button><button data-a="30">30»</button><span></span>';
@@ -755,12 +795,36 @@ net.h.onChat = (d) => {
   logChat(r?.nick || String(d.n || 'Gracz').slice(0, 16), String(d.m || ''));
   if (r) bubble(r.model.root, d.m);
 };
+// ---------- admin: „/admin hasło” w czacie (hasło sprawdza serwer), ban z tabelki graczy, „/unban” = zdejmij wszystkie bany ----------
+const sysMsg = (m) => logChat('★', m);
+let isAdmin = false, adminKey = '';
+try { adminKey = localStorage.getItem('mbm-admin') || ''; } catch { /* */ }
+function chatCommand(text) {
+  const [cmd, ...rest] = text.split(' ');
+  if (cmd === '/admin') {
+    if (mode !== 'server') { sysMsg('Admin działa tylko na głównym serwerze.'); return; }
+    adminKey = rest.join(' ').trim(); net.send({ t: 'admin', k: adminKey });
+  } else if (cmd === '/unban' && isAdmin) net.send({ t: 'unban' });
+  else sysMsg('Nie ma takiej komendy.');
+}
+net.h.onAdmin = (d) => {
+  if (d.banned) { sysMsg(`Zbanowano: ${d.banned}`); return; }
+  if (d.unbanned) { sysMsg('Wszystkie bany zdjęte.'); return; }
+  if (!d.ok) { isAdmin = false; adminKey = ''; try { localStorage.removeItem('mbm-admin'); } catch { /* */ } sysMsg('Złe hasło admina.'); return; }
+  try { localStorage.setItem('mbm-admin', adminKey); } catch { /* */ }
+  if (!isAdmin) sysMsg('Jesteś adminem. Banujesz w tabelce graczy (Tab).');
+  isAdmin = true; drawPlayers();
+  // bluza ze zdjęcia: admin dostaje ją raz (potem może ją wyrzucić i ktoś inny ją podniesie)
+  let given = false; try { given = !!localStorage.getItem('mbm-hoodie-given'); localStorage.setItem('mbm-hoodie-given', '1'); } catch { /* */ }
+  if (!given && !inv.slots.some(s => s?.id === 'hoodie') && inv.add('hoodie')) sysMsg('Masz w ekwipunku swoją niebieską bluzę (Q = załóż, G = wyrzuć).');
+};
 function chatOpen() { chatBox.style.display = 'block'; chatIn.value = ''; chatIn.focus(); input.down.clear(); }
 function chatClose() { chatBox.style.display = 'none'; chatIn.blur(); }
 chatIn.addEventListener('keydown', (e) => {
   e.stopPropagation();
   if (e.key === 'Enter') {
     const text = chatIn.value.trim().slice(0, 120);
+    if (text.startsWith('/')) { chatCommand(text); chatClose(); return; }   // komendy nie idą do czatu
     if (text) { net.sendChat(text, myNick); logChat(myNick, text); bubble(model.root, text); }
     chatClose();
   } else if (e.key === 'Escape') chatClose();
@@ -803,6 +867,7 @@ function netTick(dt) {
     t: 's', skin: 'postac', w: 'motel', n: myNick,   // wszyscy ta sama (niebieska) postać
     x: r2(player.pos.x), y: r2(player.pos.y), z: r2(player.pos.z), f: r2(player.facing),
     st: player.state, sp: r2(player.speed), vy: r2(player.vy), g: player.onGround, b: r2(player.busy), rt: r2(player.ragdollT || 0),
+    hd: model.hoodie ? 1 : 0,   // bluza na sobie (inni ją widzą)
     ea: player.eating || 0, ca: player.carry ? 1 : 0,   // poza jedzenia / niesienia przekąski (inni widzą ruch rąk)
     sn: eater.cur?.d.id || (inHand?.def.kind ? inHand.def.id : 0),   // która przekąska jest w ręce (inni ją widzą)
     vp: held ? (held.exhale < 0 ? 'i' : 'e') : 0, vi: held ? held.def.id || inv.current?.id || '' : '', vw: held ? r2(held.power || 0) : 0,   // vapowanie: inni widzą e-papierosa, zaciąganie i chmurę

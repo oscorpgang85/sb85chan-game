@@ -1,0 +1,140 @@
+// Niebieska bluza z kapturem ze zdjęcia szczycego (granatowo-królewski niebieski, biały nadruk z tekstem i swooshem
+// na przodzie, kieszeń-kangurka, ściągacze, sznurki kaptura). Zakłada się ją na postać (character.js → setHoodie),
+// a złożona leży na ziemi, kiedy ktoś ją wyrzuci (main.js).
+import * as THREE from 'three';
+
+const BLUE = '#22309c', BLUE_D = '#1a2680', BLUE_L = '#2c3cb4';
+const mat = (map, extra = {}) => new THREE.MeshLambertMaterial({ map, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.45, ...extra });
+const outlineM = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.BackSide });
+
+function tex(w, h, draw) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+// dzianina: kolor + drobny szum i pionowe prążki (żeby nie była plastikowo gładka)
+function knit(g, w, h, base, rib = 0) {
+  g.fillStyle = base; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < w * h / 40; i++) { g.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,.035)' : 'rgba(0,0,0,.05)'; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
+  if (rib) for (let x = 0; x < w; x += rib) { g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(x, 0, rib / 3, h); }
+}
+// swoosh (sylwetka) w prostokącie x, y, w, h — tył przy lewym dolnym rogu, czubek w prawym górnym
+function swoosh(g, x, y, w, h) {
+  const P = (u, v) => [x + u * w, y + v * h];
+  g.beginPath();
+  g.moveTo(...P(0.1, 0.42));
+  g.bezierCurveTo(...P(-0.08, 0.7), ...P(-0.02, 1.02), ...P(0.22, 0.96));
+  g.bezierCurveTo(...P(0.4, 0.92), ...P(0.7, 0.62), ...P(1.0, 0.0));
+  g.bezierCurveTo(...P(0.7, 0.42), ...P(0.4, 0.7), ...P(0.24, 0.74));
+  g.bezierCurveTo(...P(0.08, 0.78), ...P(0.02, 0.62), ...P(0.1, 0.42));
+  g.closePath(); g.fill();
+}
+// przód: tekst jak na zdjęciu + duży swoosh pod nim. Na walcu (thetaStart = π) środek przodu to x = w/2.
+function printTex() {
+  return tex(1024, 512, (g, w, h) => {
+    knit(g, w, h, BLUE);
+    // szwy boczne (raglan) i dolny ściągacz
+    g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(w * 0.25 - 2, 0, 4, h); g.fillRect(w * 0.75 - 2, 0, 4, h);
+    g.fillStyle = '#f4f6ff'; g.textBaseline = 'alphabetic';
+    const x0 = 392, L = (txt, y, size, weight = 'bold') => { g.font = `${weight} ${size}px Arial, Helvetica, sans-serif`; g.fillText(txt, x0, y, 250); };
+    L('Nike\u00ae International', 96, 30);
+    L('Goddess of Victory', 130, 30);
+    L('MCMLXXI', 168, 36);
+    L('U.S.A. 1970\u2019s', 200, 26);
+    L('Designed for sport,', 232, 25, '600');
+    L('Made for life.', 262, 25, '600');
+    swoosh(g, 410, 272, 250, 96);
+  });
+}
+
+export function buildHoodie() {
+  const blue = mat(printTex());
+  const plain = mat(tex(128, 128, (g, w, h) => knit(g, w, h, BLUE)));
+  const ribM = mat(tex(128, 32, (g, w, h) => knit(g, w, h, BLUE_D, 6)));
+  const darkM = mat(tex(64, 64, (g, w, h) => knit(g, w, h, BLUE_D)));
+  const lightM = mat(tex(64, 64, (g, w, h) => knit(g, w, h, BLUE_L)));
+  const white = new THREE.MeshLambertMaterial({ color: 0xf4f6ff, emissive: 0xf4f6ff, emissiveIntensity: 0.5 });
+
+  // ---------- tułów (na sukience postaci: y 0.165–0.665, promień 0.11 → 0.24) ----------
+  const torso = new THREE.Group();
+  const yB = 0.2, yT = 0.67, rT = 0.138, rB = 0.262;
+  const shell = new THREE.Mesh(new THREE.CylinderGeometry(rT, rB, yT - yB, 32, 4, true, Math.PI, Math.PI * 2), blue);
+  shell.position.y = (yT + yB) / 2; torso.add(shell);
+  const ol = new THREE.Mesh(new THREE.CylinderGeometry(rT * 1.06, rB * 1.04, yT - yB, 24, 1, true), outlineM); ol.position.y = shell.position.y; torso.add(ol);
+  const shoulders = new THREE.Mesh(new THREE.SphereGeometry(rT, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2), plain);
+  shoulders.scale.y = 0.45; shoulders.position.y = yT; torso.add(shoulders);
+  // dolny ściągacz (prążek)
+  const hem = new THREE.Mesh(new THREE.CylinderGeometry(rB * 0.985, rB * 0.97, 0.05, 32, 1, true), ribM); hem.position.y = yB - 0.02; torso.add(hem);
+  const hemO = new THREE.Mesh(new THREE.CylinderGeometry(rB * 1.03, rB * 1.01, 0.05, 24, 1, true), outlineM); hemO.position.y = hem.position.y; torso.add(hemO);
+  // kieszeń-kangurka: wycinek walca na brzuchu, z ciemniejszymi brzegami (wejścia do kieszeni po bokach)
+  const rAt = (y) => rB + (rT - rB) * (y - yB) / (yT - yB);
+  const pY0 = 0.235, pY1 = 0.36, arc = 1.05;
+  const pocket = new THREE.Mesh(new THREE.CylinderGeometry(rAt(pY1) + 0.006, rAt(pY0) + 0.006, pY1 - pY0, 16, 1, true, -arc / 2, arc), lightM);
+  pocket.position.y = (pY0 + pY1) / 2; torso.add(pocket);
+  for (const s of [-1, 1]) {   // skośne wejścia do kieszeni
+    const lip = new THREE.Mesh(new THREE.BoxGeometry(0.012, pY1 - pY0 + 0.01, 0.012), darkM);
+    const a = s * arc / 2, r = rAt((pY0 + pY1) / 2) + 0.008;
+    lip.position.set(Math.sin(a) * r, (pY0 + pY1) / 2, Math.cos(a) * r); lip.rotation.set(0, a, -s * 0.25); torso.add(lip);
+  }
+  const pTop = new THREE.Mesh(new THREE.TorusGeometry(rAt(pY1) + 0.006, 0.005, 4, 16, arc * 0.7), darkM);
+  pTop.rotation.set(Math.PI / 2, 0, Math.PI / 2 - arc * 0.35); pTop.position.y = pY1; torso.add(pTop);
+
+  // ---------- kaptur: gruby zwinięty kołnierz wokół szyi + płat na plecach, sznurki z białymi końcówkami ----------
+  const hood = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.045, 10, 24), plain);
+  hood.rotation.x = Math.PI / 2 + 0.15; hood.position.set(0, 0.665, -0.01); hood.scale.set(1, 1.15, 1); torso.add(hood);
+  const hoodO = new THREE.Mesh(hood.geometry, outlineM); hoodO.scale.setScalar(1.08); hood.add(hoodO);
+  const back = new THREE.Mesh(new THREE.SphereGeometry(0.19, 16, 10, Math.PI * 0.6, Math.PI * 0.8, 0, Math.PI * 0.55), darkM);
+  back.material = darkM.clone(); back.material.side = THREE.DoubleSide;
+  back.position.set(0, 0.6, -0.08); back.scale.set(1, 0.9, 0.7); torso.add(back);
+  for (const s of [-1, 1]) {
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.17, 5), white);
+    cord.position.set(0.045 * s, 0.57, 0.165); cord.rotation.set(0.12, 0, s * 0.06); torso.add(cord);
+    const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.03, 6), white);
+    tip.position.set(0.05 * s, 0.475, 0.176); torso.add(tip);
+    const eyelet = new THREE.Mesh(new THREE.TorusGeometry(0.008, 0.003, 4, 8), white);
+    eyelet.position.set(0.042 * s, 0.655, 0.152); torso.add(eyelet);
+  }
+
+  // ---------- rękawy (na rękach postaci: kapsuła r 0.06, długość 0.22, środek y −0.15 od barku) ----------
+  const sleeves = [-1, 1].map(() => {
+    const g = new THREE.Group();
+    const sl = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.2, 4, 12), plain); sl.position.y = -0.14; g.add(sl);
+    const so = new THREE.Mesh(sl.geometry, outlineM); so.scale.setScalar(1.1); sl.add(so);
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.062, 0.05, 14, 1, true), ribM); cuff.position.y = -0.27; g.add(cuff);
+    const seam = new THREE.Mesh(new THREE.TorusGeometry(0.074, 0.004, 4, 14), darkM); seam.rotation.x = Math.PI / 2; seam.position.y = -0.245; g.add(seam);
+    return g;
+  });
+  return { torso, sleeves };
+}
+
+// złożona bluza leżąca na ziemi (spód w 0) — widać nadruk na wierzchu
+export function foldedHoodie() {
+  const g = new THREE.Group();
+  const top = tex(256, 192, (c, w, h) => {
+    knit(c, w, h, BLUE);
+    c.fillStyle = '#f4f6ff'; c.font = 'bold 15px Arial, sans-serif';
+    ['Nike® International', 'Goddess of Victory', 'MCMLXXI', 'Designed for sport,'].forEach((s, i) => c.fillText(s, 50, 52 + i * 20));
+    swoosh(c, 60, 128, 120, 46);
+    c.fillStyle = BLUE_D; c.fillRect(0, 0, w, 14);   // kaptur złożony na górze
+  });
+  const side = mat(tex(64, 16, (c, w, h) => knit(c, w, h, BLUE_D, 4)));
+  const box = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.09, 0.32), [side, side, mat(top), side, side, side]);
+  box.position.y = 0.045; g.add(box);
+  const o = new THREE.Mesh(box.geometry, outlineM); o.scale.set(1.04, 1.12, 1.05); box.add(o);
+  for (const s of [-1, 1]) {   // podwinięte rękawy z ściągaczami
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.035, 0.26, 4, 8), side); arm.rotation.z = Math.PI / 2; arm.position.set(0, 0.1, 0.06 * s + 0.02); g.add(arm);
+  }
+  return g;
+}
+
+// ikonka 16×16 do paska ekwipunku: granatowa bluza z białym znaczkiem
+export const HOODIE_ICON = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 16;
+  const g = c.getContext('2d');
+  g.fillStyle = '#000'; g.fillRect(3, 1, 10, 15); g.fillRect(0, 4, 16, 9);
+  g.fillStyle = BLUE; g.fillRect(4, 2, 8, 13); g.fillRect(1, 5, 3, 7); g.fillRect(12, 5, 3, 7);
+  g.fillStyle = BLUE_D; g.fillRect(5, 2, 6, 2); g.fillRect(5, 11, 6, 2);
+  g.fillStyle = '#fff'; g.fillRect(6, 7, 1, 2); g.fillRect(7, 8, 3, 1); g.fillRect(10, 6, 1, 2); g.fillRect(6, 4, 1, 1); g.fillRect(9, 4, 1, 1);
+  return c.toDataURL();
+})();
