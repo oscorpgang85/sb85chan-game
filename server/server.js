@@ -20,9 +20,13 @@ const ipOf = (req) => String(req.headers['x-forwarded-for'] || req.socket.remote
 const ipOk = (ip) => !ADMIN_IPS.length || ADMIN_IPS.includes(ip);
 // shortcut: bany tylko w pamięci (znikają po restarcie / deployu serwera), przy potrzebie trwałych — dysk albo baza na Renderze
 const bans = { ip: new Set(), cid: new Set() };
+// wyciszeni (po id urządzenia, nie IP — jedno IP mają często całe sieci komórkowe): ich czat nie idzie dalej, głos wyciszają u siebie inni gracze
+// shortcut: kto wyczyści dane przeglądarki, zgubi wyciszenie — wtedy zostaje ban
+const mutes = new Set();
+const isMuted = (c) => mutes.has(c.cid || c.ws);   // bez id urządzenia (zablokowany localStorage) — wyciszenie do rozłączenia
 const keyOk = (k) => { if (!ADMIN_KEY || typeof k !== 'string') return false; const a = Buffer.from(k), b = Buffer.from(ADMIN_KEY); return a.length === b.length && crypto.timingSafeEqual(a, b); };
 const ITEM_KINDS = new Set(['hoodie']), items = new Map();   // iid → { k, x, y, z } — przedmioty leżące na ziemi
-const SERVER_ONLY = new Set(['id', 'b', 'pl', 'hb', 'full', 'banned', 'admin', 'ban', 'unban', 'drop', 'pick', 'items', 'got']);   // tych typów gracz nie może rozesłać innym
+const SERVER_ONLY = new Set(['id', 'b', 'pl', 'hb', 'full', 'banned', 'admin', 'ban', 'unban', 'drop', 'pick', 'items', 'got', 'mute', 'muted']);   // tych typów gracz nie może rozesłać innym
 const itemList = () => JSON.stringify({ t: 'items', l: [...items].map(([i, v]) => ({ i, ...v })) });   // lista graczy (nicki) zmieniła się → wyślij wszystkim przy najbliższym takcie
 
 const server = http.createServer((req, res) => {
@@ -69,6 +73,15 @@ wss.on('connection', (ws, req) => {
       if (o && !o.admin) { bans.ip.add(o.ip); if (o.cid) bans.cid.add(o.cid); send(o, { t: 'banned' }); o.ws.close(); send(c, { t: 'admin', ok: true, banned: o.nick || 'Gracz' }); }
       return;
     }
+    if (d.t === 'mute' && c.admin) {
+      const o = clients.get(d.target);
+      if (o && !o.admin) {
+        const on = !isMuted(o), k = o.cid || o.ws;
+        on ? mutes.add(k) : mutes.delete(k);
+        send(o, { t: 'muted', on }); send(c, { t: 'admin', ok: true, muted: o.nick || 'Gracz', on }); listDirty = true;
+      }
+      return;
+    }
     if (d.t === 'unban' && c.admin) { bans.ip.clear(); bans.cid.clear(); send(c, { t: 'admin', ok: true, unbanned: true }); return; }
     if (d.t === 'drop') {
       const x = +d.x, y = +d.y, z = +d.z;
@@ -85,7 +98,7 @@ wss.on('connection', (ws, req) => {
       return;
     }
     if (SERVER_ONLY.has(d.t)) return;
-    if (d.t === 'c') d.m = String(d.m || '').slice(0, 120);
+    if (d.t === 'c') { if (isMuted(c)) { send(c, { t: 'muted', on: true }); return; } d.m = String(d.m || '').slice(0, 120); }
     const msg = JSON.stringify(d);
     if (d.t === 'ah') {
       for (const [oid, o] of clients) if (oid !== id && o.pos && c.pos && Math.hypot(o.pos.x - c.pos.x, o.pos.z - c.pos.z) < 35) send(o, msg);
@@ -94,6 +107,7 @@ wss.on('connection', (ws, req) => {
     for (const [oid, o] of clients) if (oid !== id) send(o, msg);
   });
   const drop = () => {
+    mutes.delete(ws);
     if (!id || !clients.delete(id)) return;
     listDirty = true;
     const msg = JSON.stringify({ t: 'leave', id });
@@ -128,7 +142,7 @@ setInterval(() => {
   if (!listDirty) return;
   listDirty = false;
   const on = [...clients].filter(([, c]) => c.nick);
-  const msg = JSON.stringify({ t: 'pl', p: on.map(([, c]) => c.nick), i: on.map(([i]) => i), a: on.filter(([, c]) => c.admin).map(([i]) => i) });
+  const msg = JSON.stringify({ t: 'pl', p: on.map(([, c]) => c.nick), i: on.map(([i]) => i), a: on.filter(([, c]) => c.admin).map(([i]) => i), m: on.filter(([, c]) => isMuted(c)).map(([i]) => i) });
   for (const c of clients.values()) send(c, msg);
 }, 1000);
 setInterval(() => { const hb = JSON.stringify({ t: 'hb' }); for (const c of clients.values()) send(c, hb); }, 2000);

@@ -1,30 +1,30 @@
 // Magic Beach Motel — samodzielna strona z gry „Dom” (prośba #143): sam motel z basenem, pokój 207 tylko oknem,
 // telewizor z filmem, multiplayer po nicku. Moduły skopiowane z game/js (bez zmian poza models.js i worlds/motel.js).
 import * as THREE from 'three';
-import { World } from './world.js?v=2612121400';
-import { createCharacter } from './character.js?v=2612121400';
-import { Player } from './player.js?v=2612121400';
-import { GameCamera } from './camera.js?v=2612121400';
-import { Input } from './input.js?v=2612121400';
-import { TouchControls } from './touch.js?v=2612121400';
-import { buildMotelWorld } from './worlds/motel.js?v=2612121400';
-import { Music } from './music.js?v=2612121400';
-import { Dust } from './dust.js?v=2612121400';
-import { Net } from './net.js?v=2612121400';
-import { RemotePlayers } from './remote.js?v=2612121400';
-import { Footsteps } from './footsteps.js?v=2612121400';
-import { SplashFX } from './splash.js?v=2612121400';
-import { bbUi } from './bbui.js?v=2612121400';
-import { Smoke } from './bong.js?v=2612121400';
-import { ITEMS } from './items.js?v=2612121400';
-import { setNick } from './remote.js?v=2612121400';
-import { AirHockey } from './airhockey.js?v=2612121400';
-import { Voice } from './voice.js?v=2612121400';
-import { VendingMachine } from './vending.js?v=2612121400';
-import { Inventory } from './inventory.js?v=2612121400';
-import { foldedHoodie, HOODIE_ICON } from './hoodie.js?v=2612121400';
-import { SnackEater, SNACKS, POPCORN, holdInHand } from './snacks.js?v=2612121400';
-import { CinemaScreen, parseYouTube } from './youtube.js?v=2612121400';
+import { World } from './world.js?v=2612130010';
+import { createCharacter } from './character.js?v=2612130010';
+import { Player } from './player.js?v=2612130010';
+import { GameCamera } from './camera.js?v=2612130010';
+import { Input } from './input.js?v=2612130010';
+import { TouchControls } from './touch.js?v=2612130010';
+import { buildMotelWorld } from './worlds/motel.js?v=2612130010';
+import { Music } from './music.js?v=2612130010';
+import { Dust } from './dust.js?v=2612130010';
+import { Net } from './net.js?v=2612130010';
+import { RemotePlayers } from './remote.js?v=2612130010';
+import { Footsteps } from './footsteps.js?v=2612130010';
+import { SplashFX } from './splash.js?v=2612130010';
+import { bbUi } from './bbui.js?v=2612130010';
+import { Smoke } from './bong.js?v=2612130010';
+import { ITEMS } from './items.js?v=2612130010';
+import { setNick } from './remote.js?v=2612130010';
+import { AirHockey } from './airhockey.js?v=2612130010';
+import { Voice } from './voice.js?v=2612130010';
+import { VendingMachine } from './vending.js?v=2612130010';
+import { Inventory } from './inventory.js?v=2612130010';
+import { foldedHoodie, HOODIE_ICON } from './hoodie.js?v=2612130010';
+import { SnackEater, SNACKS, POPCORN, holdInHand } from './snacks.js?v=2612130010';
+import { CinemaScreen, parseYouTube } from './youtube.js?v=2612130010';
 
 // czcionka (Comic Sans / Comic Neue na telefonie) musi być gotowa, zanim gra narysuje napisy na canvasie (nicki, tablice, podpowiedzi)
 try { await Promise.race([Promise.all(['400 20px "Comic Sans MS"', '700 20px "Comic Sans MS"'].map((f) => document.fonts.load(f))), new Promise((r) => setTimeout(r, 2500))]); } catch { /* bez czekania */ }
@@ -400,7 +400,7 @@ const net = new Net({
     else setTimeout(() => net.join(srvCode()), 500 + Math.random() * 2000);
   },
   onStatus: () => {},
-  onList: (p) => { serverList = p; drawPlayers(); },
+  onList: (p) => { serverList = p; if (voice) voice.muted = new Set(p.filter(x => x.muted).map(x => x.id)); drawPlayers(); },
 });
 addEventListener('beforeunload', () => net.leave(true));
 
@@ -424,7 +424,7 @@ function drawPlayers() {
   const h = document.createElement('div'); h.className = 'ph'; h.textContent = `Gracze na serwerze (${list.length})`; playersBox.append(h);
   const t = document.createElement('table');
   let mine = false;
-  [...list].sort((a, b) => a.n.localeCompare(b.n, 'pl')).forEach(({ n, id, admin }, i) => {
+  [...list].sort((a, b) => a.n.localeCompare(b.n, 'pl')).forEach(({ n, id, admin, muted }, i) => {
     const tr = t.insertRow();
     tr.insertCell().textContent = i + 1;
     const td = tr.insertCell();
@@ -432,11 +432,14 @@ function drawPlayers() {
     if (me) { mine = true; td.append(Object.assign(document.createElement('b'), { textContent: n })); }   // własny nick na biało
     else td.textContent = n;
     if (admin) td.append(' ★');   // admin
+    if (muted) td.append(' (mute)');   // wyciszony
     if (isAdmin && id && !me && !admin) {   // admin: ban z tabelki
       const b = Object.assign(document.createElement('button'), { className: 'ban-btn', textContent: 'BAN' });
       // potwierdzenie drugim kliknięciem (okienko confirm() bywa blokowane w ramce na stronie sklepu)
       b.addEventListener('click', (e) => { e.stopPropagation(); if (b.dataset.sure) net.send({ t: 'ban', target: id }); else { b.dataset.sure = 1; b.textContent = 'NA PEWNO?'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'BAN'; }, 3000); } });
-      td.append(b);   // zaraz przy nicku
+      const m = Object.assign(document.createElement('button'), { className: 'ban-btn mute-btn', textContent: muted ? 'ODCISZ' : 'MUTE' });
+      m.addEventListener('click', (e) => { e.stopPropagation(); net.send({ t: 'mute', target: id }); });
+      td.append(b, m);   // zaraz przy nicku
     }
   });
   playersBox.append(t);
@@ -814,16 +817,18 @@ function chatCommand(text) {
 net.h.onAdmin = (d) => {
   if (d.banned) { sysMsg(`Zbanowano: ${d.banned}`); return; }
   if (d.unbanned) { sysMsg('Wszystkie bany zdjęte.'); return; }
+  if (d.muted) { sysMsg(d.on ? `Wyciszono: ${d.muted}` : `Odciszono: ${d.muted}`); return; }
   if (!d.ok && d.ip) { sysMsg('Admin działa tylko z komputera właściciela.'); return; }
   if (!d.ok) { isAdmin = false; adminKey = ''; try { localStorage.removeItem('mbm-admin'); } catch { /* */ } sysMsg('Złe hasło admina.'); return; }
   try { localStorage.setItem('mbm-admin', adminKey); } catch { /* */ }
-  if (!isAdmin) sysMsg('Jesteś adminem. Banujesz w tabelce graczy (Tab).');
+  if (!isAdmin) sysMsg('Jesteś adminem. Ban i mute w tabelce graczy (Tab).');
   isAdmin = true; drawPlayers();
   // bluzy ze zdjęcia: przy każdym wejściu admin ma ich w ekwipunku 6 (może je rozdawać — G = wyrzuć, inni podnoszą)
   const have = () => inv.slots.reduce((n, s) => n + (s?.id === 'hoodie' ? s.count : 0), 0);
   let added = 0; while (have() < 6 && inv.add('hoodie')) added++;
   if (added) sysMsg(`Masz w ekwipunku ${have()} niebieskich bluz (Q = załóż, G = wyrzuć).`);
 };
+net.h.onMuted = (on) => sysMsg(on ? 'Admin cię wyciszył — inni nie widzą twojego czatu ani nie słyszą mikrofonu.' : 'Admin zdjął ci wyciszenie.');
 function chatOpen() { chatBox.style.display = 'block'; chatIn.value = ''; chatIn.focus(); input.down.clear(); }
 function chatClose() { chatBox.style.display = 'none'; chatIn.blur(); }
 chatIn.addEventListener('keydown', (e) => {

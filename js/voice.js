@@ -10,7 +10,8 @@ export class Voice {
     this.stream = null;          // mój mikrofon
     this.out = new Map();        // id gracza → MediaConnection (moje połączenie z moim głosem)
     this.inc = new Map();        // id gracza → { audio, call }
-    this.speaking = new Set();   // kto teraz mówi (poziom głosu) → ikonka nad głową
+    this.speaking = new Set();
+    this.muted = new Set();   // wyciszeni przez admina — ich głosu nie słychać   // kto teraz mówi (poziom głosu) → ikonka nad głową
     this.meSpeaking = false;
     this.ctx = null; this.myAn = null; this.buf = new Float32Array(512);
   }
@@ -96,7 +97,7 @@ export class Voice {
         const p = r.model.root.position, d = Math.hypot(p.x - me.x, p.y - me.y, p.z - me.z);
         v = Math.pow(Math.max(0, Math.min(1, 1 - (d - FULL) / (RANGE - FULL))), 1.6);
       }
-      e.audio.volume = v;
+      e.audio.volume = this.muted.has(id) ? 0 : v;
       if (this.talking(e.a, now)) this.speaking.add(id);   // ikonka niezależnie od odległości (widać, kto mówi)
     }
     // jeśli ktoś ma włączony mikrofon, a jeszcze do niego nie dzwoniłem (np. po zmianie hosta) — dzwonię

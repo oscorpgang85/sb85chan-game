@@ -77,9 +77,10 @@ export class Net {
         // tylko od stałego serwera (nie od hostów w przeglądarkach): ban, admin, przedmioty na ziemi
         if (d?.t === 'banned') { this.fail('BANNED'); return; }
         if (d?.t === 'admin') { this.h.onAdmin?.(d); return; }
+        if (d?.t === 'muted') { this.h.onMuted?.(!!d.on); return; }
         if (d?.t === 'items') { this.h.onItems?.(Array.isArray(d.l) ? d.l : []); return; }
         if (d?.t === 'got') { this.h.onGot?.(String(d.k)); return; }
-        if (d?.t === 'pl') { const p = Array.isArray(d.p) ? d.p : [], ids = Array.isArray(d.i) ? d.i : [], adm = new Set(Array.isArray(d.a) ? d.a : []); this.h.onList?.(p.map((n, k) => ({ n: String(n).slice(0, 16), id: String(ids[k] || ''), admin: adm.has(ids[k]) }))); return; }
+        if (d?.t === 'pl') { const p = Array.isArray(d.p) ? d.p : [], ids = Array.isArray(d.i) ? d.i : [], adm = new Set(Array.isArray(d.a) ? d.a : []), mut = new Set(Array.isArray(d.m) ? d.m : []); this.h.onList?.(p.map((n, k) => ({ n: String(n).slice(0, 16), id: String(ids[k] || ''), admin: adm.has(ids[k]), muted: mut.has(ids[k]) }))); return; }
         if (d && d.t === 'id') {
           clearTimeout(this.timer); this.myId = d.id; this.lastHost = performance.now(); this.h.onJoined('SERVER');
           clearInterval(this.hbTimer);
