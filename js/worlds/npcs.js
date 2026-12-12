@@ -1,8 +1,9 @@
 // Postacie ze Świata Mięsa: zmutowane muskularne szczury i kasjer — człowiek-mumia-palec.
 import * as THREE from 'three';
-import { canvasTexture } from '../textures.js?v=2612130030';
-import { makeVape } from '../items.js?v=2612130030';
-import { saPerson, saHandY } from '../peds.js?v=2612130030';
+import { canvasTexture } from '../textures.js?v=2612130050';
+import { makeVape } from '../items.js?v=2612130050';
+import { saPerson, saHandY } from '../peds.js?v=2612130050';
+import { printTex } from '../hoodie.js?v=2612130050';
 
 const lam = (color, extra = {}) => new THREE.MeshLambertMaterial({ color, ...extra });
 const outlineMat = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.BackSide });
@@ -311,7 +312,10 @@ export function createCryingLady() {
   root.add(body);
 
   // tułów w bluzie, lekko pochylony do przodu
-  const torso = outlined(ball(1, blue, 0.34, 0.42, 0.26));
+  // nadruk z bluzy szczycego (tekst + swoosh) na piersi; phiStart −π/2 → środek płótna wypada z przodu
+  const print = printTex('#1f9ad6', '#14709e'); print.offset.y = 0.05;   // niżej — górę piersi zasłania broda
+  const torso = outlined(new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20, -Math.PI / 2), lam(0xffffff, { map: print, emissive: 0xffffff, emissiveMap: print, emissiveIntensity: 0.35 })));
+  torso.scale.set(0.34, 0.42, 0.26);
   torso.position.set(0, 0.62, -0.05); torso.rotation.x = 0.25;
   body.add(torso);
   // kolana pod brodą (dżinsy) i stopy

@@ -48,9 +48,10 @@ function folds(g, w, h) {
 // przód jak na zdjęciu: sześć linijek tekstu podobnej wielkości, a za środkowymi (3.–5.) duży biały swoosh czubkiem
 // w górę w prawo — litery, które na niego wchodzą, są niebieskie. Całość wysoko na piersi (pod brodą), żeby duża głowa
 // postaci jej nie zasłaniała. Na walcu (thetaStart = π) środek przodu to x = w/2; y na płótnie: 0 = góra tułowia.
-function printTex() {
+// base / dark: kolor materiału i obwódki liter (Lats ma ten sam nadruk na swojej jaśniejszej bluzie — npcs.js)
+export function printTex(base = BLUE, dark = BLUE_D) {
   return tex(1024, 512, (g, w, h) => {
-    knit(g, w, h, BLUE);
+    knit(g, w, h, base);
     folds(g, w, h);
     g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(w * 0.25 - 2, 0, 4, h); g.fillRect(w * 0.75 - 2, 0, 4, h);   // szwy boczne
     stitch(g, 0, h - 26, w, h - 26);   // przeszycie nad ściągaczem
@@ -60,7 +61,7 @@ function printTex() {
     g.save(); g.shadowColor = 'rgba(0,0,40,.6)'; g.shadowBlur = 6; g.fillStyle = '#ffffff'; swoosh(g, ...sw); g.restore();   // biały, z lekkim cieniem — mocno odcina się od granatu
     g.fillStyle = '#ffffff'; text();
     // wszystkie litery białe; na białym swooshu dostają granatowy kontur, żeby było je widać
-    g.save(); swooshPath(g, ...sw); g.clip(); g.strokeStyle = BLUE_D; g.lineWidth = 4; g.lineJoin = 'round'; g.font = 'bold 25px Arial, Helvetica, sans-serif'; for (const [t, y] of lines) g.strokeText(t, x0, y, 232); g.fillStyle = '#ffffff'; text(); g.restore();
+    g.save(); swooshPath(g, ...sw); g.clip(); g.strokeStyle = dark; g.lineWidth = 4; g.lineJoin = 'round'; g.font = 'bold 25px Arial, Helvetica, sans-serif'; for (const [t, y] of lines) g.strokeText(t, x0, y, 232); g.fillStyle = '#ffffff'; text(); g.restore();
   });
 }
 
