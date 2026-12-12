@@ -14,6 +14,10 @@ const clients = new Map();   // id → { ws, st, seq, pos, sent: Map }
 let stats = { in: 0, out: 0 };
 let listDirty = false;
 const ADMIN_KEY = process.env.ADMIN_KEY || '';
+// ADMIN_IP (Render → Environment): admin tylko z tych adresów IP (po przecinku); swoje IP widać pod /ip. Puste = z każdego IP.
+const ADMIN_IPS = (process.env.ADMIN_IP || '').split(',').map(s => s.trim()).filter(Boolean);
+const ipOf = (req) => String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+const ipOk = (ip) => !ADMIN_IPS.length || ADMIN_IPS.includes(ip);
 // shortcut: bany tylko w pamięci (znikają po restarcie / deployu serwera), przy potrzebie trwałych — dysk albo baza na Renderze
 const bans = { ip: new Set(), cid: new Set() };
 const keyOk = (k) => { if (!ADMIN_KEY || typeof k !== 'string') return false; const a = Buffer.from(k), b = Buffer.from(ADMIN_KEY); return a.length === b.length && crypto.timingSafeEqual(a, b); };
@@ -23,6 +27,7 @@ const itemList = () => JSON.stringify({ t: 'items', l: [...items].map(([i, v]) =
 
 const server = http.createServer((req, res) => {
   res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'access-control-allow-origin': '*' });
+  if (req.url === '/ip') { res.end(`Twoje IP: ${ipOf(req)}\n`); return; }   // do ustawienia ADMIN_IP
   res.end(`Magic Beach Motel — serwer działa. Graczy: ${clients.size}\n`);
 });
 const wss = new WebSocketServer({ server, maxPayload: 16 * 1024 });
@@ -33,7 +38,7 @@ const okId = (s) => typeof s === 'string' && /^[A-Za-z0-9_-]{4,64}$/.test(s);
 wss.on('connection', (ws, req) => {
   if (clients.size >= MAX) { ws.send(JSON.stringify({ t: 'full' })); ws.close(); return; }
   let id = null;
-  const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+  const ip = ipOf(req);
   ws.on('message', (raw) => {
     let d; try { d = JSON.parse(raw); } catch { return; }
     if (!d || typeof d !== 'object' || typeof d.t !== 'string') return;
@@ -42,7 +47,7 @@ wss.on('connection', (ws, req) => {
       if (d.t !== 'hello') return;
       const cid = okId(d.cid) ? d.cid : '';
       // admin wchodzi zawsze (np. ta sama sieć co zbanowany)
-      if (!keyOk(d.k) && (bans.ip.has(ip) || (cid && bans.cid.has(cid)))) { ws.send(JSON.stringify({ t: 'banned' })); ws.close(); return; }
+      if (!(keyOk(d.k) && ipOk(ip)) && (bans.ip.has(ip) || (cid && bans.cid.has(cid)))) { ws.send(JSON.stringify({ t: 'banned' })); ws.close(); return; }
       id = okId(d.pid) && !clients.has(d.pid) ? d.pid : 'g' + Math.random().toString(36).slice(2, 12);
       clients.set(id, { ws, st: null, seq: 0, pos: null, sent: new Map(), ip, cid, admin: false, tries: 0 });
       send(clients.get(id), { t: 'id', id });
@@ -55,7 +60,10 @@ wss.on('connection', (ws, req) => {
     d.id = id;
     if (d.t === 's') { const n = String(d.n || '').slice(0, 16); if (c.nick !== n) { c.nick = n; listDirty = true; } c.st = d; c.seq++; c.pos = { x: +d.x || 0, y: +d.y || 0, z: +d.z || 0 }; return; }
     if (d.t === 'hb') return;
-    if (d.t === 'admin') { const ok = ++c.tries <= 5 && keyOk(d.k); if (ok) { c.admin = true; listDirty = true; } send(c, { t: 'admin', ok }); return; }
+    if (d.t === 'admin') {
+      if (!ipOk(c.ip)) { send(c, { t: 'admin', ok: false, ip: true }); return; }   // nie z komputera właściciela
+      const ok = ++c.tries <= 5 && keyOk(d.k); if (ok) { c.admin = true; listDirty = true; } send(c, { t: 'admin', ok }); return;
+    }
     if (d.t === 'ban' && c.admin) {
       const o = clients.get(d.target);
       if (o && !o.admin) { bans.ip.add(o.ip); if (o.cid) bans.cid.add(o.cid); send(o, { t: 'banned' }); o.ws.close(); send(c, { t: 'admin', ok: true, banned: o.nick || 'Gracz' }); }

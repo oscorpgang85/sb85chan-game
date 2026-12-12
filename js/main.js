@@ -132,7 +132,7 @@ motel.vapeIt.action = () => {
 const curVape = () => { const c = inv.current; return c && c.id.startsWith('vape_') ? ITEMS[c.id] : null; };
 // Q / klik w slot: e-papieros = zaciąganie (trzymaj Q), przekąska / napój = animacja jedzenia / picia (snacks.js)
 const eater = new SnackEater(scene, world, model, player, footsteps);
-ITEMS.hoodie = { name: 'Niebieska bluza', verb: 'Załóż', icon: HOODIE_ICON };   // bluza ze zdjęcia: Q = załóż / zdejmij, G = wyrzuć
+ITEMS.hoodie = { name: 'Niebieska bluza · [G] wyrzuć', verb: 'Załóż', icon: HOODIE_ICON };   // bluza ze zdjęcia: Q = załóż / zdejmij, G = wyrzuć
 ITEMS[POPCORN.id] = { name: POPCORN.name, verb: POPCORN.verb, icon: POPCORN.icon, make: POPCORN.make, snack: POPCORN };   // kubełek z wózka w kinie
 function useItem() {
   const c = inv.current;
@@ -814,6 +814,7 @@ function chatCommand(text) {
 net.h.onAdmin = (d) => {
   if (d.banned) { sysMsg(`Zbanowano: ${d.banned}`); return; }
   if (d.unbanned) { sysMsg('Wszystkie bany zdjęte.'); return; }
+  if (!d.ok && d.ip) { sysMsg('Admin działa tylko z komputera właściciela.'); return; }
   if (!d.ok) { isAdmin = false; adminKey = ''; try { localStorage.removeItem('mbm-admin'); } catch { /* */ } sysMsg('Złe hasło admina.'); return; }
   try { localStorage.setItem('mbm-admin', adminKey); } catch { /* */ }
   if (!isAdmin) sysMsg('Jesteś adminem. Banujesz w tabelce graczy (Tab).');

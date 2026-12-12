@@ -30,21 +30,37 @@ function swoosh(g, x, y, w, h) {
   g.bezierCurveTo(...P(0.08, 0.78), ...P(0.02, 0.62), ...P(0.1, 0.42));
   g.closePath(); g.fill();
 }
-// przód: tekst jak na zdjęciu + duży swoosh pod nim. Na walcu (thetaStart = π) środek przodu to x = w/2.
+// przeszycia: przerywana jasna linia (szwy na kieszeni, ściągaczach)
+function stitch(g, x0, y0, x1, y1) { g.save(); g.strokeStyle = 'rgba(190,200,255,.55)'; g.lineWidth = 2; g.setLineDash([6, 5]); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); g.restore(); }
+// cień i fałdy materiału: boki ciemniejsze (bryła), miękkie zmarszczki pod pachami i przy ściągaczu
+function folds(g, w, h) {
+  const sh = g.createLinearGradient(0, 0, w, 0);
+  sh.addColorStop(0, 'rgba(0,0,30,.45)'); sh.addColorStop(0.3, 'rgba(0,0,30,0)'); sh.addColorStop(0.7, 'rgba(0,0,30,0)'); sh.addColorStop(1, 'rgba(0,0,30,.45)');
+  g.fillStyle = sh; g.fillRect(0, 0, w, h);
+  g.lineCap = 'round';
+  const fold = (x0, y0, x1, y1, a) => { g.strokeStyle = `rgba(0,0,40,${a})`; g.lineWidth = 7; g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo((x0 + x1) / 2 + 12, (y0 + y1) / 2, x1, y1); g.stroke(); g.strokeStyle = `rgba(255,255,255,${a * 0.35})`; g.lineWidth = 3; g.beginPath(); g.moveTo(x0 + 5, y0 + 2); g.quadraticCurveTo((x0 + x1) / 2 + 17, (y0 + y1) / 2 + 2, x1 + 5, y1 + 2); g.stroke(); };
+  for (const s of [-1, 1]) {   // pod pachami (skośnie w dół do środka)
+    fold(512 + s * 175, 40, 512 + s * 130, 150, 0.35); fold(512 + s * 190, 90, 512 + s * 150, 200, 0.25);
+  }
+  for (let i = 0; i < 7; i++) { const x = 330 + i * 60 + Math.random() * 20; fold(x, h - 20, x + 10, h - 90 - Math.random() * 40, 0.22); }   // przy ściągaczu
+}
+// przód: mały swoosh wysoko na piersi (pod brodą — widać go mimo dużej głowy), pod nim tekst jak na zdjęciu.
+// Na walcu (thetaStart = π) środek przodu to x = w/2; y na płótnie → wysokość: 0 = góra tułowia, 512 = dół.
 function printTex() {
   return tex(1024, 512, (g, w, h) => {
     knit(g, w, h, BLUE);
-    // szwy boczne (raglan) i dolny ściągacz
-    g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(w * 0.25 - 2, 0, 4, h); g.fillRect(w * 0.75 - 2, 0, 4, h);
+    folds(g, w, h);
+    g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(w * 0.25 - 2, 0, 4, h); g.fillRect(w * 0.75 - 2, 0, 4, h);   // szwy boczne
+    stitch(g, 0, h - 26, w, h - 26);   // przeszycie nad ściągaczem
     g.fillStyle = '#f4f6ff'; g.textBaseline = 'alphabetic';
-    const x0 = 392, L = (txt, y, size, weight = 'bold') => { g.font = `${weight} ${size}px Arial, Helvetica, sans-serif`; g.fillText(txt, x0, y, 250); };
-    L('Nike\u00ae International', 96, 30);
-    L('Goddess of Victory', 130, 30);
-    L('MCMLXXI', 168, 36);
-    L('U.S.A. 1970\u2019s', 200, 26);
-    L('Designed for sport,', 232, 25, '600');
-    L('Made for life.', 262, 25, '600');
-    swoosh(g, 410, 272, 250, 96);
+    swoosh(g, 452, 78, 120, 44);
+    const x0 = 404, L = (txt, y, size, weight = 'bold') => { g.font = `${weight} ${size}px Arial, Helvetica, sans-serif`; g.fillText(txt, x0, y, 220); };
+    L('Nike® International', 168, 23);
+    L('Goddess of Victory', 194, 23);
+    L('MCMLXXI', 226, 29);
+    L('U.S.A. 1970’s', 252, 20);
+    L('Designed for sport,', 277, 19, '600');
+    L('Made for life.', 300, 19, '600');
   });
 }
 
@@ -54,6 +70,7 @@ export function buildHoodie() {
   const ribM = mat(tex(128, 32, (g, w, h) => knit(g, w, h, BLUE_D, 6)));
   const darkM = mat(tex(64, 64, (g, w, h) => knit(g, w, h, BLUE_D)));
   const lightM = mat(tex(64, 64, (g, w, h) => knit(g, w, h, BLUE_L)));
+  const pocketM = mat(tex(256, 96, (g, w, h) => { knit(g, w, h, BLUE_L); stitch(g, 6, 8, w - 6, 8); stitch(g, 6, 8, 6, h); stitch(g, w - 6, 8, w - 6, h); const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(255,255,255,.08)'); gr.addColorStop(1, 'rgba(0,0,30,.3)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }));
   const white = new THREE.MeshLambertMaterial({ color: 0xf4f6ff, emissive: 0xf4f6ff, emissiveIntensity: 0.5 });
 
   // ---------- tułów (na sukience postaci: y 0.165–0.665, promień 0.11 → 0.24) ----------
@@ -70,7 +87,7 @@ export function buildHoodie() {
   // kieszeń-kangurka: wycinek walca na brzuchu, z ciemniejszymi brzegami (wejścia do kieszeni po bokach)
   const rAt = (y) => rB + (rT - rB) * (y - yB) / (yT - yB);
   const pY0 = 0.235, pY1 = 0.36, arc = 1.05;
-  const pocket = new THREE.Mesh(new THREE.CylinderGeometry(rAt(pY1) + 0.006, rAt(pY0) + 0.006, pY1 - pY0, 16, 1, true, -arc / 2, arc), lightM);
+  const pocket = new THREE.Mesh(new THREE.CylinderGeometry(rAt(pY1) + 0.006, rAt(pY0) + 0.006, pY1 - pY0, 16, 1, true, -arc / 2, arc), pocketM);
   pocket.position.y = (pY0 + pY1) / 2; torso.add(pocket);
   for (const s of [-1, 1]) {   // skośne wejścia do kieszeni
     const lip = new THREE.Mesh(new THREE.BoxGeometry(0.012, pY1 - pY0 + 0.01, 0.012), darkM);
