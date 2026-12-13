@@ -1,30 +1,30 @@
 // Magic Beach Motel — samodzielna strona z gry „Dom” (prośba #143): sam motel z basenem, pokój 207 tylko oknem,
 // telewizor z filmem, multiplayer po nicku. Moduły skopiowane z game/js (bez zmian poza models.js i worlds/motel.js).
 import * as THREE from 'three';
-import { World } from './world.js?v=2612130050';
-import { createCharacter } from './character.js?v=2612130050';
-import { Player } from './player.js?v=2612130050';
-import { GameCamera } from './camera.js?v=2612130050';
-import { Input } from './input.js?v=2612130050';
-import { TouchControls } from './touch.js?v=2612130050';
-import { buildMotelWorld } from './worlds/motel.js?v=2612130050';
-import { Music } from './music.js?v=2612130050';
-import { Dust } from './dust.js?v=2612130050';
-import { Net } from './net.js?v=2612130050';
-import { RemotePlayers } from './remote.js?v=2612130050';
-import { Footsteps } from './footsteps.js?v=2612130050';
-import { SplashFX } from './splash.js?v=2612130050';
-import { bbUi } from './bbui.js?v=2612130050';
-import { Smoke } from './bong.js?v=2612130050';
-import { ITEMS } from './items.js?v=2612130050';
-import { setNick } from './remote.js?v=2612130050';
-import { AirHockey } from './airhockey.js?v=2612130050';
-import { Voice } from './voice.js?v=2612130050';
-import { VendingMachine } from './vending.js?v=2612130050';
-import { Inventory } from './inventory.js?v=2612130050';
-import { foldedHoodie, HOODIE_ICON } from './hoodie.js?v=2612130050';
-import { SnackEater, SNACKS, POPCORN, holdInHand } from './snacks.js?v=2612130050';
-import { CinemaScreen, parseYouTube } from './youtube.js?v=2612130050';
+import { World } from './world.js?v=2612130120';
+import { createCharacter } from './character.js?v=2612130120';
+import { Player } from './player.js?v=2612130120';
+import { GameCamera } from './camera.js?v=2612130120';
+import { Input } from './input.js?v=2612130120';
+import { TouchControls } from './touch.js?v=2612130120';
+import { buildMotelWorld } from './worlds/motel.js?v=2612130120';
+import { Music } from './music.js?v=2612130120';
+import { Dust } from './dust.js?v=2612130120';
+import { Net } from './net.js?v=2612130120';
+import { RemotePlayers } from './remote.js?v=2612130120';
+import { Footsteps } from './footsteps.js?v=2612130120';
+import { SplashFX } from './splash.js?v=2612130120';
+import { bbUi } from './bbui.js?v=2612130120';
+import { Smoke } from './bong.js?v=2612130120';
+import { ITEMS } from './items.js?v=2612130120';
+import { setNick } from './remote.js?v=2612130120';
+import { AirHockey } from './airhockey.js?v=2612130120';
+import { Voice } from './voice.js?v=2612130120';
+import { VendingMachine } from './vending.js?v=2612130120';
+import { Inventory } from './inventory.js?v=2612130120';
+import { foldedHoodie, HOODIE_ICON } from './hoodie.js?v=2612130120';
+import { SnackEater, SNACKS, POPCORN, holdInHand } from './snacks.js?v=2612130120';
+import { CinemaScreen, parseYouTube } from './youtube.js?v=2612130120';
 
 // czcionka (Comic Sans / Comic Neue na telefonie) musi być gotowa, zanim gra narysuje napisy na canvasie (nicki, tablice, podpowiedzi)
 try { await Promise.race([Promise.all(['400 20px "Comic Sans MS"', '700 20px "Comic Sans MS"'].map((f) => document.fonts.load(f))), new Promise((r) => setTimeout(r, 2500))]); } catch { /* bez czekania */ }
@@ -493,7 +493,7 @@ async function toggleMic() {
 micBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleMic(); });
 micBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
 addEventListener('keydown', (e) => { if (e.code === 'KeyV' && !e.repeat && document.activeElement?.tagName !== 'INPUT' && !nickBox?.isConnected) toggleMic(); });
-addEventListener('pointerdown', () => voice.resume());   // telefony puszczają dźwięk dopiero po dotknięciu
+for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => voice.resume());   // telefony puszczają dźwięk dopiero po dotknięciu
 
 // ---------- air hockey: stół w lewym dolnym rogu podwórka (południowy zachód, przy murku) ----------
 var ah = new AirHockey(scene, world, net, () => myNick, params.has('mute'));
@@ -879,6 +879,7 @@ function netTick(dt) {
     x: r2(player.pos.x), y: r2(player.pos.y), z: r2(player.pos.z), f: r2(player.facing),
     st: player.state, sp: r2(player.speed), vy: r2(player.vy), g: player.onGround, b: r2(player.busy), rt: r2(player.ragdollT || 0),
     hd: model.hoodie ? 1 : 0,   // bluza na sobie (inni ją widzą)
+    pk: net.peer?.open ? net.peer.id : '',   // moje id do czatu głosowego (PeerJS) — bywa inne niż id na serwerze, gdy PeerJS wstał późno
     ea: player.eating || 0, ca: player.carry ? 1 : 0,   // poza jedzenia / niesienia przekąski (inni widzą ruch rąk)
     sn: eater.cur?.d.id || (inHand?.def.kind ? inHand.def.id : 0),   // która przekąska jest w ręce (inni ją widzą)
     vp: held ? (held.exhale < 0 ? 'i' : 'e') : 0, vi: held ? held.def.id || inv.current?.id || '' : '', vw: held ? r2(held.power || 0) : 0,   // vapowanie: inni widzą e-papierosa, zaciąganie i chmurę
@@ -985,4 +986,4 @@ function frame() {
 }
 frame();
 bbUi();   // GUI w stylu gry: Comic Sans, żółte napisy z czarnym obrysem
-window.__motel = { player, world, motel, net, remotes, teleport, video, music, tvIt, outIt, camera, gcam, renderer, scene, ah, vm, inv, eater };   // do testów z konsoli
+window.__motel = { player, world, motel, net, remotes, voice, teleport, video, music, tvIt, outIt, camera, gcam, renderer, scene, ah, vm, inv, eater };   // do testów z konsoli

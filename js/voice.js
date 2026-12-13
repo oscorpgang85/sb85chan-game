@@ -10,8 +10,8 @@ export class Voice {
     this.stream = null;          // mój mikrofon
     this.out = new Map();        // id gracza → MediaConnection (moje połączenie z moim głosem)
     this.inc = new Map();        // id gracza → { audio, call }
-    this.speaking = new Set();
-    this.muted = new Set();   // wyciszeni przez admina — ich głosu nie słychać   // kto teraz mówi (poziom głosu) → ikonka nad głową
+    this.speaking = new Set();   // kto teraz mówi (poziom głosu) → ikonka nad głową
+    this.muted = new Set();   // wyciszeni przez admina — ich głosu nie słychać
     this.meSpeaking = false;
     this.ctx = null; this.myAn = null; this.buf = new Float32Array(512);
   }
@@ -52,11 +52,12 @@ export class Voice {
   callTo(id) {
     const peer = this.net.peer;
     if (!this.stream || !peer || peer.destroyed || this.out.has(id)) return;
-    const pid = this.net.peerIdOf(id);
-    if (!pid || pid === peer.id) return;
+    const pid = this.remotes.map.get(id)?.pk || this.net.peerIdOf(id);   // pk: id w PeerJS z jego stanu
+    if (!pid || pid === peer.id || !/^[A-Za-z0-9_-]+$/.test(pid)) return;
     try {
       const c = peer.call(pid, this.stream, { metadata: { v: 1, from: this.net.myId } });
       if (!c) return;
+      c.at = performance.now(); c.pid = pid;
       this.out.set(id, c);
       const drop = () => { if (this.out.get(id) === c) this.out.delete(id); };
       c.on('close', drop); c.on('error', drop);
@@ -64,12 +65,12 @@ export class Voice {
   }
   // ktoś do mnie dzwoni ze swoim głosem: odbieram bez własnego dźwięku i odtwarzam (głośność zależy od odległości)
   onCall(call) {
-    const id = call.metadata?.from || call.peer;
+    const id = String(call.metadata?.from || call.peer);
     call.answer();
     call.on('stream', (st) => {
       this.inc.get(id)?.audio.remove();
       const audio = Object.assign(document.createElement('audio'), { autoplay: true, playsInline: true });
-      audio.srcObject = st; audio.volume = 0; document.body.append(audio);
+      audio.srcObject = st; audio.volume = 0; audio.muted = true; document.body.append(audio);
       audio.play().catch(() => { /* odtworzy się po pierwszym dotknięciu ekranu */ });
       this.inc.set(id, { audio, call, st, a: this.analyser(st) });
     });
@@ -83,6 +84,16 @@ export class Voice {
   }
   reset() { for (const id of [...this.out.keys(), ...this.inc.keys()]) this.onLeave(id); if (this.stream) this.chk = 0; }
   resume() { for (const e of this.inc.values()) if (e.audio.paused) e.audio.play().catch(() => {}); if (this.ctx?.state === 'suspended') this.ctx.resume(); }
+  // połączenie, które padło po cichu (WebRTC nie zawsze wysyła „close”), albo nie zestawiło się w 15 s — do wyrzucenia,
+  // żeby przy następnym sprawdzeniu zadzwonić od nowa (wcześniej takie martwe połączenie blokowało głos do końca gry)
+  dead(c, now) {
+    const s = c.peerConnection?.iceConnectionState;
+    if (s === 'failed' || s === 'closed') return true;
+    if (s === 'disconnected') { c.lost ||= now; return now - c.lost > 6000; }
+    if (s === 'connected' || s === 'completed') { c.ok = true; c.lost = 0; return false; }
+    c.lost = 0;
+    return !c.ok && now - (c.at || now) > 15000;
+  }
 
   // co klatkę: głośność wg odległości (pełna do 2,5 m, cisza od 14 m)
   update() {
@@ -97,12 +108,19 @@ export class Voice {
         const p = r.model.root.position, d = Math.hypot(p.x - me.x, p.y - me.y, p.z - me.z);
         v = Math.pow(Math.max(0, Math.min(1, 1 - (d - FULL) / (RANGE - FULL))), 1.6);
       }
-      e.audio.volume = this.muted.has(id) ? 0 : v;
+      if (this.muted.has(id)) v = 0;
+      e.audio.volume = v; e.audio.muted = v === 0;   // (iPhone nie zmienia volume — muted działa wszędzie)
       if (this.talking(e.a, now)) this.speaking.add(id);   // ikonka niezależnie od odległości (widać, kto mówi)
     }
     // jeśli ktoś ma włączony mikrofon, a jeszcze do niego nie dzwoniłem (np. po zmianie hosta) — dzwonię
     // głos tylko do graczy w pobliżu (do 22 m); dalszym połączenie się zamyka — przy wielu graczach mniej obciążenia
-    if (this.stream && (this.chk = (this.chk || 0) + 1) % 60 === 0) {
+    if ((this.chk = (this.chk || 0) + 1) % 60 === 0) {
+      for (const [id, e] of this.inc) if (this.dead(e.call, now)) { e.audio.remove(); try { e.call.close(); } catch { /* */ } this.inc.delete(id); }
+    }
+    if (this.stream && this.chk % 60 === 0) {
+      for (const [id, c] of this.out) {   // martwe albo do starego id (gracz dostał nowe id w PeerJS) — od nowa
+        if (this.dead(c, now) || (this.remotes.map.get(id)?.pk && this.remotes.map.get(id).pk !== c.pid)) { try { c.close(); } catch { /* */ } this.out.delete(id); }
+      }
       for (const [id, r] of this.remotes.map) {
         const p = r.model.root.position, d = Math.hypot(p.x - me.x, p.z - me.z);
         if (d < RANGE + 8) this.callTo(id);

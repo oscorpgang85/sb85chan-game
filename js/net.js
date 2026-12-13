@@ -92,18 +92,23 @@ export class Net {
       ws.onclose = () => { if (this.conn === conn) this.fail(this.myId ? 'Host zamknął lobby.' : 'Nie udało się połączyć z lobby SERVER.'); };
     };
     // id do głosu z PeerJS (jak PeerJS nie działa — gramy bez głosu)
+    // Gra nie czeka na PeerJS dłużej niż 4 s; jak PeerJS nie wstanie albo padnie — próbuje od nowa co kilka sekund,
+    // a nowe id idzie do innych w stanie gracza (pk), więc głos dołącza później (wcześniej taki gracz był „głuchy” do końca).
     let done = false;
     const once = (pid) => { if (!done) { done = true; go(pid); } };
-    if (window.Peer) {
-      try {
-        const peer = this.peer = new window.Peer();
-        peer.on('open', (id) => once(id));
-        peer.on('call', (c) => this.h.onCall?.(c));
-        peer.on('error', () => once(null));
-        peer.on('disconnected', () => { if (this.peer === peer && !peer.destroyed) peer.reconnect(); });
-      } catch { once(null); }
-      setTimeout(() => once(null), 4000);
-    } else once(null);
+    const tok = this.peerTok = {};   // stare próby po zmianie serwera / trybu gry już nic nie tworzą
+    const makePeer = () => {
+      if (this.peerTok !== tok || this.role !== 'client' || this.code !== 'SERVER') return;
+      let peer;
+      try { peer = this.peer = new window.Peer(); } catch { once(null); setTimeout(makePeer, 5000); return; }
+      peer.on('open', (id) => once(id));
+      peer.on('call', (c) => this.h.onCall?.(c));
+      const retry = () => { if (this.peer !== peer) return; once(null); try { peer.destroy(); } catch { /* */ } this.peer = null; setTimeout(makePeer, 4000); };
+      // błędy przy dzwonieniu do kogoś, kogo już nie ma, nie psują mojego połączenia — tylko utrata serwera PeerJS
+      peer.on('error', (e) => { if (!peer.open || ['network', 'server-error', 'socket-error', 'socket-closed', 'unavailable-id'].includes(e?.type)) retry(); });
+      peer.on('disconnected', () => { if (this.peer === peer && !peer.destroyed) peer.reconnect(); });
+    };
+    if (window.Peer) { makePeer(); setTimeout(() => once(null), 4000); } else once(null);
   }
 
   join(rawCode) {
