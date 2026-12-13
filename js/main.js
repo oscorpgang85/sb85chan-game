@@ -1,31 +1,30 @@
 // Magic Beach Motel — samodzielna strona z gry „Dom” (prośba #143): sam motel z basenem, pokój 207 tylko oknem,
 // telewizor z filmem, multiplayer po nicku. Moduły skopiowane z game/js (bez zmian poza models.js i worlds/motel.js).
 import * as THREE from 'three';
-import { World } from './world.js?v=2612131600';
-import { createCharacter } from './character.js?v=2612131600';
-import { Player } from './player.js?v=2612131600';
-import { GameCamera } from './camera.js?v=2612131600';
-import { Input } from './input.js?v=2612131600';
-import { TouchControls } from './touch.js?v=2612131600';
-import { buildMotelWorld } from './worlds/motel.js?v=2612131600';
-import { Music } from './music.js?v=2612131600';
-import { Dust } from './dust.js?v=2612131600';
-import { Net } from './net.js?v=2612131600';
-import { RemotePlayers } from './remote.js?v=2612131600';
-import { Footsteps } from './footsteps.js?v=2612131600';
-import { SplashFX } from './splash.js?v=2612131600';
-import { bbUi } from './bbui.js?v=2612131600';
-import { Smoke } from './bong.js?v=2612131600';
-import { ITEMS } from './items.js?v=2612131600';
-import { setNick } from './remote.js?v=2612131600';
-import { AirHockey } from './airhockey.js?v=2612131600';
-import { Voice } from './voice.js?v=2612131600';
-import { VendingMachine } from './vending.js?v=2612131600';
-import { Inventory } from './inventory.js?v=2612131600';
-import { foldedHoodie, HOODIE_ICON } from './hoodie.js?v=2612131600';
-import { Snow, SNOWBALL_ICON } from './snow.js?v=2612131600';
-import { SnackEater, SNACKS, POPCORN, holdInHand } from './snacks.js?v=2612131600';
-import { CinemaScreen, parseYouTube } from './youtube.js?v=2612131600';
+import { World } from './world.js?v=2612130120';
+import { createCharacter } from './character.js?v=2612130120';
+import { Player } from './player.js?v=2612130120';
+import { GameCamera } from './camera.js?v=2612130120';
+import { Input } from './input.js?v=2612130120';
+import { TouchControls } from './touch.js?v=2612130120';
+import { buildMotelWorld } from './worlds/motel.js?v=2612130120';
+import { Music } from './music.js?v=2612130120';
+import { Dust } from './dust.js?v=2612130120';
+import { Net } from './net.js?v=2612130120';
+import { RemotePlayers } from './remote.js?v=2612130120';
+import { Footsteps } from './footsteps.js?v=2612130120';
+import { SplashFX } from './splash.js?v=2612130120';
+import { bbUi } from './bbui.js?v=2612130120';
+import { Smoke } from './bong.js?v=2612130120';
+import { ITEMS } from './items.js?v=2612130120';
+import { setNick } from './remote.js?v=2612130120';
+import { AirHockey } from './airhockey.js?v=2612130120';
+import { Voice } from './voice.js?v=2612130120';
+import { VendingMachine } from './vending.js?v=2612130120';
+import { Inventory } from './inventory.js?v=2612130120';
+import { foldedHoodie, HOODIE_ICON } from './hoodie.js?v=2612130120';
+import { SnackEater, SNACKS, POPCORN, holdInHand } from './snacks.js?v=2612130120';
+import { CinemaScreen, parseYouTube } from './youtube.js?v=2612130120';
 
 // czcionka (Comic Sans / Comic Neue na telefonie) musi być gotowa, zanim gra narysuje napisy na canvasie (nicki, tablice, podpowiedzi)
 try { await Promise.race([Promise.all(['400 20px "Comic Sans MS"', '700 20px "Comic Sans MS"'].map((f) => document.fonts.load(f))), new Promise((r) => setTimeout(r, 2500))]); } catch { /* bez czekania */ }
@@ -133,15 +132,13 @@ motel.vapeIt.action = () => {
 const curVape = () => { const c = inv.current; return c && c.id.startsWith('vape_') ? ITEMS[c.id] : null; };
 // Q / klik w slot: e-papieros = zaciąganie (trzymaj Q), przekąska / napój = animacja jedzenia / picia (snacks.js)
 const eater = new SnackEater(scene, world, model, player, footsteps);
-ITEMS.hoodie = { name: 'Niebieska bluza · [G] wyrzuć', verb: 'Załóż', icon: HOODIE_ICON };
-ITEMS.snowball = { name: 'Śnieżka', verb: 'Rzuć', icon: SNOWBALL_ICON };   // lepi się z zaspy na blokowisku (snow.js)   // bluza ze zdjęcia: Q = załóż / zdejmij, G = wyrzuć
+ITEMS.hoodie = { name: 'Niebieska bluza · [G] wyrzuć', verb: 'Załóż', icon: HOODIE_ICON };   // bluza ze zdjęcia: Q = załóż / zdejmij, G = wyrzuć
 ITEMS[POPCORN.id] = { name: POPCORN.name, verb: POPCORN.verb, icon: POPCORN.icon, make: POPCORN.make, snack: POPCORN };   // kubełek z wózka w kinie
 function useItem() {
   const c = inv.current;
   if (!c) return;
   if (c.id.startsWith('vape_')) { if (!eater.busy) useVape(); }   // (nie w trakcie jedzenia)
   else if (c.id === 'hoodie') wearHoodie(!model.hoodie);
-  else if (c.id === 'snowball') throwSnow();
   else if (c.id.startsWith('snack_') && !eater.busy && !held) {
     const def = SNACKS[c.id] || ITEMS[c.id]?.snack;
     if (def && eater.start(def)) inv.consume(inv.selected);
@@ -620,49 +617,6 @@ const yt = new CinemaScreen(cinema, camera, net);
 net.h.onYt = (d) => yt.onMsg(d);
 motel.doorIt.prompt = '[E] Wejdź do kina';
 cinema.exitIt.action = () => fadeTo(() => teleport(motel.doorSpot, 0));
-// ---------- lewe wyjście z kina → korytarz (backrooms) → zimowe blokowisko (worlds/winter.js), śnieżki (snow.js) ----------
-const winter = motel.winter;
-const snow = new Snow(scene, world);
-winter.corrExitIt.action = () => fadeTo(() => teleport(winter.spawn, 0));
-winter.homeIt.action = () => fadeTo(() => teleport(winter.corrEnd, Math.PI / 2));
-for (const it of winter.driftIts) it.action = () => {
-  if (snow.busy || eater.busy || held || seated) return;
-  snow.make(player, () => { if (inv.add('snowball')) inv.select(inv.slots.findIndex(s => s?.id === 'snowball')); });
-};
-const camDir = new THREE.Vector3();
-function throwSnow() {
-  if (snow.busy || eater.busy || held || seated || player.busy > 0) return;
-  camera.getWorldDirection(camDir);
-  inv.consume(inv.selected);
-  snow.throw(player, camDir, (p, v) => net.send({ t: 'sb', x: r2(p.x), y: r2(p.y), z: r2(p.z), vx: r2(v.x), vy: r2(v.y), vz: r2(v.z) }));
-}
-net.h.onSb = (d) => {
-  const n = [d.x, d.y, d.z, d.vx, d.vy, d.vz].map(Number);
-  if (!n.every(Number.isFinite) || Math.hypot(n[3], n[4], n[5]) > 40) return;
-  snow.spawn(new THREE.Vector3(n[0], n[1], n[2]), new THREE.Vector3(n[3], n[4], n[5]), String(d.id));
-};
-const snowTargets = [];
-let envNow = null;
-function updateWinter(dt, t) {
-  // na blokowisku: noc zimowa (inne niebo, mgła, światło); w reszcie gry jak było
-  const e = winter.inEstate(player.pos) ? winter.env : env;
-  if (e !== envNow) {
-    envNow = e;
-    scene.background.set(e.background); scene.fog.color.set(e.fog); scene.fog.near = e.fogNear; scene.fog.far = e.fogFar;
-    hemi.color.set(e.sky); hemi.groundColor.set(e.ground); hemi.intensity = e.hemi;
-    sun.color.set(e.sun ?? 0xfff4e0); sun.intensity = e.sunI ?? 0.9;
-    motel.sky.visible = e === env;
-  }
-  player.ice = player.skate = winter.onIce(player.pos);   // łyżwy: poślizg (player.js) i poza jazdy (character.js)
-  const pose = snow.pose;
-  if (pose !== player.snow) { player.snow = pose; netT = 1; }   // zmiana pozy od razu do innych
-  snowTargets.length = 0;
-  snowTargets.push({ id: net.myId || 'me', pos: player.pos, root: model.root, me: true });
-  for (const [id, r] of remotes.map) if (r.model.root.visible) snowTargets.push({ id, pos: r.model.root.position, root: r.model.root });
-  const k = snow.update(dt, t, snowTargets, net.myId || 'me');
-  snow.hand(model, pose, k);
-  for (const r of remotes.map.values()) snow.hand(r.model, r.proxy.snow, (t * 1.3) % 1);
-}
 // siedząc w kinie: F / przycisk = widok samego ekranu (kamera tak, że film wypełnia obraz), jeszcze raz = zwykła kamera
 let screenView = false;
 const screenBtn = document.createElement('button'); screenBtn.id = 'screen-btn'; screenBtn.style.display = 'none'; document.body.append(screenBtn);
@@ -925,7 +879,6 @@ function netTick(dt) {
     x: r2(player.pos.x), y: r2(player.pos.y), z: r2(player.pos.z), f: r2(player.facing),
     st: player.state, sp: r2(player.speed), vy: r2(player.vy), g: player.onGround, b: r2(player.busy), rt: r2(player.ragdollT || 0),
     hd: model.hoodie ? 1 : 0,   // bluza na sobie (inni ją widzą)
-    sw: player.snow || 0, sk: player.skate ? 1 : 0,   // śnieżka w rękach / łyżwy
     pk: net.peer?.open ? net.peer.id : '',   // moje id do czatu głosowego (PeerJS) — bywa inne niż id na serwerze, gdy PeerJS wstał późno
     ea: player.eating || 0, ca: player.carry ? 1 : 0,   // poza jedzenia / niesienia przekąski (inni widzą ruch rąk)
     sn: eater.cur?.d.id || (inHand?.def.kind ? inHand.def.id : 0),   // która przekąska jest w ręce (inni ją widzą)
@@ -1025,7 +978,6 @@ function frame() {
   else if (seated && (input.key('KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space') || (input.touchMove && Math.hypot(input.touchMove.x, input.touchMove.y) > 0.4) || input.touchJump)) getUp();   // (Enter otwiera czat)
   if (player.pos.y < -25) teleport(motel.spawn, motel.spawnFacing);   // wypadnięcie poza świat
   updateLats(dt, t);
-  updateWinter(dt, t);
   updateYtCtl();
   updateLatsQuips(dt);
   cinema.update(t, yt.update(cinema.inside(player.pos), music.maxVolume > 0 ? music.userVolume : 0));   // film tylko w sali
@@ -1034,4 +986,4 @@ function frame() {
 }
 frame();
 bbUi();   // GUI w stylu gry: Comic Sans, żółte napisy z czarnym obrysem
-window.__motel = { player, world, motel, net, remotes, voice, snow, winter, teleport, video, music, tvIt, outIt, camera, gcam, renderer, scene, ah, vm, inv, eater };   // do testów z konsoli
+window.__motel = { player, world, motel, net, remotes, voice, teleport, video, music, tvIt, outIt, camera, gcam, renderer, scene, ah, vm, inv, eater };   // do testów z konsoli

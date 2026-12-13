@@ -1,7 +1,7 @@
 // Inni gracze z lobby: model postaci (skin z wiadomości), płynne dociąganie pozycji i obrotu,
 // animacje te same co u własnej postaci (animate dostaje „udawanego gracza” z przesłanym stanem).
 import * as THREE from 'three';
-import { createCharacter } from './character.js?v=2612131600';
+import { createCharacter } from './character.js?v=2612130120';
 
 export function setNick(r, nick) {
   r.nick = nick;
@@ -51,7 +51,6 @@ export class RemotePlayers {
     if (p.state !== d.st) { p.state = d.st; p.stateTime = 0; }
     p.speed = d.sp; p.vy = d.vy; p.onGround = d.g; p.busy = d.b; p.ragdollT = d.rt;
     p.eating = d.ea || null; p.carry = !!d.ca;
-    p.snow = typeof d.sw === 'string' ? d.sw : null; p.skate = !!d.sk;   // śnieżki / łyżwy (snow.js)
     r.snack = typeof d.sn === 'string' ? d.sn : 0;   // id przekąski w ręce (main.js dokłada model)
     p.vaping = d.vp === 'i' ? 'inhale' : d.vp === 'e' ? 'exhale' : null;   // poza ręki z e-papierosem
     r.vape = { vp: d.vp || 0, vi: String(d.vi || ''), vw: +d.vw || 0 };

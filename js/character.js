@@ -4,8 +4,8 @@
 // więc z przodu postać wygląda dokładnie jak na obrazku.
 // Postać patrzy w +Z (lokalnie). Pozycja grupy = stopy.
 import * as THREE from 'three';
-import { imageTexture } from './textures.js?v=2612131600';
-import { buildHoodie } from './hoodie.js?v=2612131600';
+import { imageTexture } from './textures.js?v=2612130120';
+import { buildHoodie } from './hoodie.js?v=2612130120';
 
 const CYAN = 0x00ffff;    // dokładnie jak w Paincie
 const BLACK = 0x000000;
@@ -666,22 +666,6 @@ export function createCharacter(skinName = 'postac') {
       else if (ea === 'chew2') { aL = -0.9; oL = 0.2; headTilt = -0.08; }
       else if (ea === 'ahh') { aL = -0.8; oL = 0.3; headTilt = -0.2; oR = 0.6; }
       else if (ea === 'toss') { aL = -2.3; oL = 0.7; lean = -0.05; }
-    }
-    // śnieżki (snow.js): scoop = schyla się i nabiera śnieg, roll = toczy kulkę w dłoniach, pat = ubija,
-    // aim = zamach prawą ręką za głowę, throw = wyrzut do przodu
-    const sn = p.snow;
-    if (sn) {
-      if (sn === 'scoop') { aL = aR = -0.35 + Math.sin(t * 10) * 0.08; oL = oR = 0.18; lean = 0.6; headTilt = 0.35; }
-      else if (sn === 'roll') { aL = -1.15 + Math.sin(t * 13) * 0.22; aR = -1.15 - Math.sin(t * 13) * 0.22; oL = oR = 0.04; lean = 0.2; headTilt = 0.3; }
-      else if (sn === 'pat') { aL = aR = -1.3; oL = oR = 0.02 + Math.abs(Math.sin(t * 22)) * 0.12; lean = 0.15; headTilt = 0.25; }
-      else if (sn === 'aim') { aL = -2.9; oL = 0.35; aR = -1.25; oR = 0.1; lean = -0.18; headTilt = -0.05; }
-      else if (sn === 'throw') { aL = -1.0; oL = 0.1; aR = 0.35; oR = 0.2; lean = 0.3; headTilt = 0.08; }
-    }
-    // łyżwy na lodowisku: długie wymachy nóg na boki, pochylenie, ręce na zmianę
-    if (p.skate && !sn && (st === 'walk' || st === 'idle')) {
-      const sp = Math.min(1, Math.abs(p.speed || 0) / 4), w = Math.sin(t * 4.2);
-      lL = w * 0.55 * sp; lR = -w * 0.55 * sp; oL += 0.25 * sp; oR += 0.25 * sp;
-      aL = -w * 0.7 * sp; aR = w * 0.7 * sp; lean = 0.3 * sp;
     }
     const ph = p.phonePose;
     if (ph && (st === 'walk' || st === 'idle' || st === 'land')) {
