@@ -14,14 +14,15 @@
 //   tło: bar (zachód), blok (wschód), miasteczko i wzgórza za hotelem (północ)
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { canvasTexture } from '../textures.js?v=2612130120';
-import { makeBuilder, splitAroundHoles } from '../builder.js?v=2612130120';
-import { Smoke } from '../bong.js?v=2612130120';
-import { VAPE_COLORS, makeVape } from '../items.js?v=2612130120';
-import { createAnimeGirl, createCryingLady } from './npcs.js?v=2612130120';
-import { buildRoom207 } from './room207.js?v=2612130120';
-import { buildCinema } from './cinema.js?v=2612130120';   // sala kinowa za drzwiami recepcji   // strona motelu: zamiast całego miasta sam pokój 207
-import { object } from '../models.js?v=2612130120';
+import { canvasTexture } from '../textures.js?v=2612131600';
+import { makeBuilder, splitAroundHoles } from '../builder.js?v=2612131600';
+import { Smoke } from '../bong.js?v=2612131600';
+import { VAPE_COLORS, makeVape } from '../items.js?v=2612131600';
+import { createAnimeGirl, createCryingLady } from './npcs.js?v=2612131600';
+import { buildRoom207 } from './room207.js?v=2612131600';
+import { buildCinema } from './cinema.js?v=2612131600';
+import { buildWinter } from './winter.js?v=2612131600';   // lewe wyjście z kina → korytarz → zimowe blokowisko   // sala kinowa za drzwiami recepcji   // strona motelu: zamiast całego miasta sam pokój 207
+import { object } from '../models.js?v=2612131600';
 
 export const ORIGIN = new THREE.Vector3(-600, 0, 0);
 // obrys basenu (lokalnie [x, z]) — nieregularny jak w hotelu z SADX; Godot ma kopię w main.gd (MOTEL_POOL)
@@ -883,6 +884,8 @@ export function buildMotelWorld(scene, world, showMessage) {
   // ---------------- miasto (worlds/city.js): osobna mapa w tym samym świecie (noc, niebo), wejście furtką ----------------
   const city = buildRoom207(root, world, ORIGIN);
   const cinema = buildCinema(root, world, ORIGIN);
+  const winter = buildWinter(root, world, ORIGIN);
+  updaters.push((dt, t, pp) => winter.update(dt, t, pp));
   seats.push(...cinema.seats);
   // Lats w kinie: siedzi w pierwszym rzędzie (fotel 6), obok fotela, na który sadza pocieszyciela (fotel 5)
   const latsSeat = cinema.seats[5], latsSpot = cinema.seats[6];
@@ -901,8 +904,8 @@ export function buildMotelWorld(scene, world, showMessage) {
     sky,    // kopuła nieba — main.js przesuwa ją za kamerą (miasto jest większe niż kopuła)
     // czy postać jest na podwórku motelu (tam gra muzyka)
     lady, ladyIt, latsSeat, cinemaLady,
-    inMotelArea(p) { return p.z - ORIGIN.z < YARD.z1 + 0.3 && !cinema.inside(p); },
-    cinema,
+    inMotelArea(p) { return p.z - ORIGIN.z < YARD.z1 + 0.3 && !cinema.inside(p) && !winter.inside(p); },
+    cinema, winter,
     spawn: O(0, 0, 6.2),   // (strona motelu: dalej od murka, żeby kamera nie wchodziła w głowę) południowa strona basenu, przy murku od plaży; wejście do hotelu (recepcja) po drugiej stronie
     spawnFacing: Math.PI,
     env: { background: 0x101a40, fog: 0x3a2a60, fogNear: 40, fogFar: 180, sky: 0x8a90ff, ground: 0x402040, hemi: 1.1 },
