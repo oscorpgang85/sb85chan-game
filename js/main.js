@@ -1,30 +1,30 @@
 // Magic Beach Motel — samodzielna strona z gry „Dom” (prośba #143): sam motel z basenem, pokój 207 tylko oknem,
 // telewizor z filmem, multiplayer po nicku. Moduły skopiowane z game/js (bez zmian poza models.js i worlds/motel.js).
 import * as THREE from 'three';
-import { World } from './world.js?v=2612130120';
-import { createCharacter } from './character.js?v=2612130120';
-import { Player } from './player.js?v=2612130120';
-import { GameCamera } from './camera.js?v=2612130120';
-import { Input } from './input.js?v=2612130120';
-import { TouchControls } from './touch.js?v=2612130120';
-import { buildMotelWorld } from './worlds/motel.js?v=2612130120';
-import { Music } from './music.js?v=2612130120';
-import { Dust } from './dust.js?v=2612130120';
-import { Net } from './net.js?v=2612130120';
-import { RemotePlayers } from './remote.js?v=2612130120';
-import { Footsteps } from './footsteps.js?v=2612130120';
-import { SplashFX } from './splash.js?v=2612130120';
-import { bbUi } from './bbui.js?v=2612130120';
-import { Smoke } from './bong.js?v=2612130120';
-import { ITEMS } from './items.js?v=2612130120';
-import { setNick } from './remote.js?v=2612130120';
-import { AirHockey } from './airhockey.js?v=2612130120';
-import { Voice } from './voice.js?v=2612130120';
-import { VendingMachine } from './vending.js?v=2612130120';
-import { Inventory } from './inventory.js?v=2612130120';
-import { foldedHoodie, HOODIE_ICON } from './hoodie.js?v=2612130120';
-import { SnackEater, SNACKS, POPCORN, holdInHand } from './snacks.js?v=2612130120';
-import { CinemaScreen, parseYouTube } from './youtube.js?v=2612130120';
+import { World } from './world.js?v=2612130200';
+import { createCharacter } from './character.js?v=2612130200';
+import { Player } from './player.js?v=2612130200';
+import { GameCamera } from './camera.js?v=2612130200';
+import { Input } from './input.js?v=2612130200';
+import { TouchControls } from './touch.js?v=2612130200';
+import { buildMotelWorld } from './worlds/motel.js?v=2612130200';
+import { Music } from './music.js?v=2612130200';
+import { Dust } from './dust.js?v=2612130200';
+import { Net } from './net.js?v=2612130200';
+import { RemotePlayers } from './remote.js?v=2612130200';
+import { Footsteps } from './footsteps.js?v=2612130200';
+import { SplashFX } from './splash.js?v=2612130200';
+import { bbUi } from './bbui.js?v=2612130200';
+import { Smoke } from './bong.js?v=2612130200';
+import { ITEMS } from './items.js?v=2612130200';
+import { setNick } from './remote.js?v=2612130200';
+import { AirHockey } from './airhockey.js?v=2612130200';
+import { Voice } from './voice.js?v=2612130200';
+import { VendingMachine } from './vending.js?v=2612130200';
+import { Inventory } from './inventory.js?v=2612130200';
+import { foldedHoodie, HOODIE_ICON } from './hoodie.js?v=2612130200';
+import { SnackEater, SNACKS, POPCORN, holdInHand } from './snacks.js?v=2612130200';
+import { CinemaScreen, parseYouTube } from './youtube.js?v=2612130200';
 
 // czcionka (Comic Sans / Comic Neue na telefonie) musi być gotowa, zanim gra narysuje napisy na canvasie (nicki, tablice, podpowiedzi)
 try { await Promise.race([Promise.all(['400 20px "Comic Sans MS"', '700 20px "Comic Sans MS"'].map((f) => document.fonts.load(f))), new Promise((r) => setTimeout(r, 2500))]); } catch { /* bez czekania */ }
@@ -365,6 +365,7 @@ const joinMain = () => { if (SERVER_URL) net.joinServer(SERVER_URL); else { mode
 const srvCode = () => (srv === 1 ? LOBBY : LOBBY + srv);
 const LOBBY = (params.get('lobby') || 'MOTEL').toUpperCase().replace(/[^A-Z2-9]/g, '').slice(0, 12) || 'MOTEL';   // ?lobby=KOD — osobny serwer (testy)
 let myNick = '';
+const censor = (s) => (globalThis.mbmCensor ? globalThis.mbmCensor(String(s)) : String(s));   // filtr wyzwisk (server/chatfilter.js; serwer filtruje też sam)
 const remotes = new RemotePlayers(scene);
 const seenAt = new Map();   // id → kiedy ostatnio przyszedł stan
 const countPlayers = () => {};   // (bez licznika w rogu — prośba użytkownika)
@@ -799,8 +800,9 @@ function logChat(nick, text) {
 }
 net.h.onChat = (d) => {
   const r = remotes.map.get(d.id);   // (przy stałym serwerze nadawca może być daleko — wtedy sam napis w okienku czatu)
-  logChat(r?.nick || String(d.n || 'Gracz').slice(0, 16), String(d.m || ''));
-  if (r) bubble(r.model.root, d.m);
+  const m = censor(d.m || '');
+  logChat(r?.nick || censor(String(d.n || 'Gracz').slice(0, 16)), m);
+  if (r) bubble(r.model.root, m);
 };
 // ---------- admin: „/admin hasło” w czacie (hasło sprawdza serwer), ban z tabelki graczy, „/unban” = zdejmij wszystkie bany ----------
 const sysMsg = (m) => logChat('★', m);
@@ -834,9 +836,9 @@ function chatClose() { chatBox.style.display = 'none'; chatIn.blur(); }
 chatIn.addEventListener('keydown', (e) => {
   e.stopPropagation();
   if (e.key === 'Enter') {
-    const text = chatIn.value.trim().slice(0, 120);
+    let text = chatIn.value.trim().slice(0, 120);
     if (text.startsWith('/')) { chatCommand(text); chatClose(); return; }   // komendy nie idą do czatu
-    if (text) { net.sendChat(text, myNick); logChat(myNick, text); bubble(model.root, text); }
+    if (text) { text = censor(text); net.sendChat(text, myNick); logChat(myNick, text); bubble(model.root, text); }
     chatClose();
   } else if (e.key === 'Escape') chatClose();
 });
@@ -889,7 +891,7 @@ const nickBox = document.getElementById('nick-box');
 const nickIn = nickBox.querySelector('input');
 try { nickIn.value = localStorage.getItem('mbm-nick') || ''; } catch { /* brak pamięci */ }
 function start() {
-  myNick = nickIn.value.trim().slice(0, 16) || 'Gracz' + Math.floor(Math.random() * 1000);
+  myNick = censor(nickIn.value.trim().slice(0, 16)) || 'Gracz' + Math.floor(Math.random() * 1000);
   try { localStorage.setItem('mbm-nick', myNick); } catch { /* jw. */ }
   nickBox.remove();
   setNick({ model }, myNick);   // nick nad własną postacią (ten sam napis, co widzą inni)

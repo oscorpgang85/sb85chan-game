@@ -4,20 +4,37 @@
 // air hockey do graczy w pobliżu stołu. Głos działa bezpośrednio między graczami (PeerJS) — serwer tylko podaje id.
 // Admin: hasło w zmiennej środowiskowej ADMIN_KEY (Render → Environment); gracz wpisuje w czacie „/admin hasło”.
 // Admin banuje graczy z tabelki (ban = IP + id urządzenia). Przedmioty na ziemi (bluza) trzyma serwer — widzą je wszyscy.
+// Zabezpieczenia: prawdziwe IP (nie z podrabialnego nagłówka), limit połączeń z jednego IP, dozwolone strony (Origin),
+// limit wiadomości na sekundę (zalewanie → rozłączenie), tylko znane typy wiadomości, czyszczenie stanu gracza,
+// blokada zgadywania hasła admina (po IP), filtr wyzwisk w czacie i nickach (chatfilter.js).
 const http = require('http');
 const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
+const { censor } = require('./chatfilter.js');
 
 const PORT = process.env.PORT || 8080;
 const MAX = 300, TICK = 125, NEAR = 12, VIEW = 30, KEEP = 1500;
+const PER_IP = +process.env.PER_IP || 10;   // połączeń z jednego IP (domownicy, szkoła, jedna sieć komórkowa; boty zalewające serwer odpadają)
 const clients = new Map();   // id → { ws, st, seq, pos, sent: Map }
-let stats = { in: 0, out: 0 };
+let stats = { in: 0, out: 0, drop: 0 };
 let listDirty = false;
 const ADMIN_KEY = process.env.ADMIN_KEY || '';
 // ADMIN_IP (Render → Environment): admin tylko z tych adresów IP (po przecinku); swoje IP widać pod /ip. Puste = z każdego IP.
 const ADMIN_IPS = (process.env.ADMIN_IP || '').split(',').map(s => s.trim()).filter(Boolean);
-const ipOf = (req) => String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+// IP gracza: pierwszy wpis X-Forwarded-For wpisuje sam gracz (da się podrobić i obejść ban) — bierzemy nagłówek ustawiany przez
+// proxy Rendera / Cloudflare, a bez niego ostatni wpis X-Forwarded-For (dopisany przez proxy przed serwerem)
+const ipInfo = (req) => {
+  const h = req.headers;
+  for (const k of ['true-client-ip', 'cf-connecting-ip']) if (h[k]) return { ip: String(h[k]).trim(), from: k };
+  const xff = String(h['x-forwarded-for'] || '').split(',').map(s => s.trim()).filter(Boolean);
+  return xff.length ? { ip: xff[xff.length - 1], from: 'x-forwarded-for (ostatni)', xff } : { ip: String(req.socket.remoteAddress || ''), from: 'socket' };
+};
+const ipOf = (req) => ipInfo(req).ip;
 const ipOk = (ip) => !ADMIN_IPS.length || ADMIN_IPS.includes(ip);
+// dozwolone strony, z których gra może się łączyć (inne strony nie podepną cudzych przeglądarek pod serwer); ALLOWED_ORIGINS nadpisuje
+const ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
+const ORIGIN_RE = /^(https:\/\/oscorpgang85\.github\.io|https:\/\/([a-z0-9-]+\.)*(bunnyboyproblems\.com|myshopify\.com|shopifypreview\.com)|https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/i;
+const originOk = (o) => !o || (ORIGINS.length ? ORIGINS.includes(o) : ORIGIN_RE.test(o));   // bez Origin (nie przeglądarka) — dalej obowiązują limity
 // shortcut: bany tylko w pamięci (znikają po restarcie / deployu serwera), przy potrzebie trwałych — dysk albo baza na Renderze
 const bans = { ip: new Set(), cid: new Set() };
 // wyciszeni (po id urządzenia, nie IP — jedno IP mają często całe sieci komórkowe): ich czat nie idzie dalej, głos wyciszają u siebie inni gracze
@@ -25,35 +42,71 @@ const bans = { ip: new Set(), cid: new Set() };
 const mutes = new Set();
 const isMuted = (c) => mutes.has(c.cid || c.ws);   // bez id urządzenia (zablokowany localStorage) — wyciszenie do rozłączenia
 const keyOk = (k) => { if (!ADMIN_KEY || typeof k !== 'string') return false; const a = Buffer.from(k), b = Buffer.from(ADMIN_KEY); return a.length === b.length && crypto.timingSafeEqual(a, b); };
+// zgadywanie hasła admina: 5 błędów z jednego IP → 15 min blokady (licznik przeżywa ponowne połączenie)
+const fails = new Map();   // ip → { n, until }
+const locked = (ip) => (fails.get(ip)?.until || 0) > Date.now();
+const failed = (ip) => { const f = fails.get(ip) || { n: 0, until: 0 }; if (++f.n >= 5) { f.n = 0; f.until = Date.now() + 15 * 60e3; console.log('blokada hasła admina dla IP ' + ip); } fails.set(ip, f); };
 const ITEM_KINDS = new Set(['hoodie']), items = new Map();   // iid → { k, x, y, z } — przedmioty leżące na ziemi
-const SERVER_ONLY = new Set(['id', 'b', 'pl', 'hb', 'full', 'banned', 'admin', 'ban', 'unban', 'drop', 'pick', 'items', 'got', 'mute', 'muted']);   // tych typów gracz nie może rozesłać innym
-const itemList = () => JSON.stringify({ t: 'items', l: [...items].map(([i, v]) => ({ i, ...v })) });   // lista graczy (nicki) zmieniła się → wyślij wszystkim przy najbliższym takcie
+// typy, które gracz może rozesłać innym (reszta jest odrzucana): czat, air hockey, automat, TV, YouTube w kinie, śnieżka
+const RELAY = new Set(['c', 'ah', 'vm', 'tv', 'yt', 'ytq', 'sb']);
+const itemList = () => JSON.stringify({ t: 'items', l: [...items].map(([i, v]) => ({ i, ...v })) });
+// tekst od gracza: bez znaków sterujących i odwracania kierunku tekstu, z filtrem wyzwisk
+const clean = (s, n) => censor(String(s ?? '').replace(/[\u0000-\u001f\u007f‪-‮⁦-⁩]/g, '').slice(0, n)).trim();
+// stan gracza: tylko znane pola, liczby skończone, krótkie napisy (inni gracze nie dostaną śmieci, które wywalą im grę)
+const ST_KEYS = ['skin', 'w', 'n', 'x', 'y', 'z', 'f', 'st', 'sp', 'vy', 'g', 'b', 'rt', 'hd', 'sw', 'sk', 'pr', 'hs', 'hv', 'pk', 'ea', 'ca', 'sn', 'vp', 'vi', 'vw'];
+const LIM = 1e6;
+function cleanState(d, id) {
+  const o = { t: 's', id };
+  for (const k of ST_KEYS) {
+    const v = d[k];
+    if (typeof v === 'number') { if (Number.isFinite(v) && Math.abs(v) < LIM) o[k] = v; }
+    else if (typeof v === 'boolean') o[k] = v;
+    else if (typeof v === 'string') o[k] = v.slice(0, 64);
+  }
+  o.n = clean(o.n, 16);
+  for (const k of ['x', 'y', 'z']) if (typeof o[k] !== 'number') o[k] = 0;
+  return o;
+}
 
 const server = http.createServer((req, res) => {
-  res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'access-control-allow-origin': '*' });
-  if (req.url === '/ip') { res.end(`Twoje IP: ${ipOf(req)}\n`); return; }   // do ustawienia ADMIN_IP
+  res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'access-control-allow-origin': '*', 'x-content-type-options': 'nosniff' });
+  if (req.url === '/ip') { const i = ipInfo(req); res.end(`Twoje IP: ${i.ip}\nźródło: ${i.from}\n`); return; }   // do ustawienia ADMIN_IP
   res.end(`Magic Beach Motel — serwer działa. Graczy: ${clients.size}\n`);
 });
-const wss = new WebSocketServer({ server, maxPayload: 16 * 1024 });
+const perIp = new Map();   // ip → liczba otwartych połączeń
+const wss = new WebSocketServer({ server, maxPayload: 8 * 1024 });
 
 const send = (c, d) => { if (c.ws.readyState === 1) { try { c.ws.send(typeof d === 'string' ? d : JSON.stringify(d)); stats.out++; } catch { /* */ } } };
 const okId = (s) => typeof s === 'string' && /^[A-Za-z0-9_-]{4,64}$/.test(s);
 
 wss.on('connection', (ws, req) => {
-  if (clients.size >= MAX) { ws.send(JSON.stringify({ t: 'full' })); ws.close(); return; }
-  let id = null;
   const ip = ipOf(req);
-  ws.on('message', (raw) => {
+  if (!originOk(req.headers.origin)) { console.log('odrzucona strona: ' + String(req.headers.origin).slice(0, 80)); ws.close(1008); return; }
+  if (clients.size >= MAX) { ws.send(JSON.stringify({ t: 'full' })); ws.close(); return; }
+  if ((perIp.get(ip) || 0) >= PER_IP) { ws.send(JSON.stringify({ t: 'full' })); ws.close(); return; }
+  perIp.set(ip, (perIp.get(ip) || 0) + 1);
+  let id = null;
+  // limit wiadomości: wiadro 120 żetonów, +60/s (stan 12/s + air hockey się mieszczą); ciągłe zalewanie → rozłączenie
+  let tokens = 120, last = Date.now(), dropped = 0, chatAt = [], dropAt = 0;
+  const hello = setTimeout(() => { if (!id) ws.terminate(); }, 10000);   // kto się nie przedstawi w 10 s, wylatuje
+  ws.on('message', (raw, isBinary) => {
+    const now = Date.now();
+    tokens = Math.min(120, tokens + (now - last) * 0.06); last = now;
+    if (--tokens < 0) { stats.drop++; if (++dropped > 400) { console.log('zalewanie — rozłączam ' + ip); ws.terminate(); } return; }
+    if (isBinary) return;
     let d; try { d = JSON.parse(raw); } catch { return; }
-    if (!d || typeof d !== 'object' || typeof d.t !== 'string') return;
+    if (!d || typeof d !== 'object' || Array.isArray(d) || typeof d.t !== 'string') return;
     stats.in++;
     if (!id) {   // pierwsza wiadomość: hello z id gracza (= jego id w PeerJS, potrzebne do czatu głosowego)
       if (d.t !== 'hello') return;
       const cid = okId(d.cid) ? d.cid : '';
+      let adm = false;
+      if (d.k && ipOk(ip) && !locked(ip)) { adm = keyOk(d.k); if (!adm) failed(ip); }
       // admin wchodzi zawsze (np. ta sama sieć co zbanowany)
-      if (!(keyOk(d.k) && ipOk(ip)) && (bans.ip.has(ip) || (cid && bans.cid.has(cid)))) { ws.send(JSON.stringify({ t: 'banned' })); ws.close(); return; }
-      id = okId(d.pid) && !clients.has(d.pid) ? d.pid : 'g' + Math.random().toString(36).slice(2, 12);
-      clients.set(id, { ws, st: null, seq: 0, pos: null, sent: new Map(), ip, cid, admin: false, tries: 0 });
+      if (!adm && (bans.ip.has(ip) || (cid && bans.cid.has(cid)))) { ws.send(JSON.stringify({ t: 'banned' })); ws.close(); return; }
+      id = okId(d.pid) && !clients.has(d.pid) ? d.pid : 'g' + crypto.randomBytes(6).toString('hex');
+      clearTimeout(hello);
+      clients.set(id, { ws, st: null, seq: 0, pos: null, sent: new Map(), ip, cid, admin: false });
       send(clients.get(id), { t: 'id', id });
       send(clients.get(id), itemList());
       listDirty = true;
@@ -61,12 +114,19 @@ wss.on('connection', (ws, req) => {
     }
     const c = clients.get(id);
     if (!c) return;
-    d.id = id;
-    if (d.t === 's') { const n = String(d.n || '').slice(0, 16); if (c.nick !== n) { c.nick = n; listDirty = true; } c.st = d; c.seq++; c.pos = { x: +d.x || 0, y: +d.y || 0, z: +d.z || 0 }; return; }
+    if (d.t === 's') {
+      if (raw.length > 2048) return;
+      const st = cleanState(d, id);
+      if (c.nick !== st.n) { c.nick = st.n; listDirty = true; }
+      c.st = st; c.seq++; c.pos = { x: st.x, y: st.y, z: st.z };
+      return;
+    }
     if (d.t === 'hb') return;
     if (d.t === 'admin') {
       if (!ipOk(c.ip)) { send(c, { t: 'admin', ok: false, ip: true }); return; }   // nie z komputera właściciela
-      const ok = ++c.tries <= 5 && keyOk(d.k); if (ok) { c.admin = true; listDirty = true; } send(c, { t: 'admin', ok }); return;
+      if (locked(c.ip)) { send(c, { t: 'admin', ok: false }); return; }
+      const ok = keyOk(d.k); if (ok) { c.admin = true; listDirty = true; } else failed(c.ip);
+      send(c, { t: 'admin', ok }); return;
     }
     if (d.t === 'ban' && c.admin) {
       const o = clients.get(d.target);
@@ -83,22 +143,36 @@ wss.on('connection', (ws, req) => {
       return;
     }
     if (d.t === 'unban' && c.admin) { bans.ip.clear(); bans.cid.clear(); send(c, { t: 'admin', ok: true, unbanned: true }); return; }
+    if (d.t === 'drop' || d.t === 'pick') {
+      if (now - dropAt < 500) return;   // nie częściej niż 2 razy/s
+      dropAt = now;
+    }
     if (d.t === 'drop') {
       const x = +d.x, y = +d.y, z = +d.z;
       // shortcut: serwer nie wie, czy gracz naprawdę miał bluzę — limit 20 przedmiotów na ziemi chroni przed zalaniem
-      if (ITEM_KINDS.has(d.k) && [x, y, z].every(Number.isFinite) && items.size < 20) {
-        items.set(Math.random().toString(36).slice(2, 10), { k: d.k, x, y, z });
+      if (ITEM_KINDS.has(d.k) && [x, y, z].every(v => Number.isFinite(v) && Math.abs(v) < LIM) && items.size < 20) {
+        items.set(crypto.randomBytes(4).toString('hex'), { k: d.k, x, y, z });
         const l = itemList(); for (const o of clients.values()) send(o, l);
       }
       return;
     }
     if (d.t === 'pick') {
-      const it = items.get(d.iid);
+      const it = typeof d.iid === 'string' && items.get(d.iid);
       if (it && items.delete(d.iid)) { send(c, { t: 'got', k: it.k }); const l = itemList(); for (const o of clients.values()) send(o, l); }
       return;
     }
-    if (SERVER_ONLY.has(d.t)) return;
-    if (d.t === 'c') { if (isMuted(c)) { send(c, { t: 'muted', on: true }); return; } d.m = String(d.m || '').slice(0, 120); }
+    if (!RELAY.has(d.t) || raw.length > 2048) return;
+    d.id = id;
+    if (d.t === 'c') {
+      if (isMuted(c)) { send(c, { t: 'muted', on: true }); return; }
+      chatAt = chatAt.filter(t => now - t < 10000);
+      if (chatAt.length >= 6 || now - (chatAt[chatAt.length - 1] || 0) < 600) return;   // max 6 wiadomości na 10 s
+      chatAt.push(now);
+      d.m = clean(d.m, 120); d.n = clean(d.n, 16);
+      if (!d.m) return;
+      for (const k of Object.keys(d)) if (!['t', 'id', 'm', 'n'].includes(k)) delete d[k];
+    }
+    if (d.t === 'ah' && typeof d.n === 'string') d.n = clean(d.n, 16);
     const msg = JSON.stringify(d);
     if (d.t === 'ah') {
       for (const [oid, o] of clients) if (oid !== id && o.pos && c.pos && Math.hypot(o.pos.x - c.pos.x, o.pos.z - c.pos.z) < 35) send(o, msg);
@@ -106,7 +180,11 @@ wss.on('connection', (ws, req) => {
     }
     for (const [oid, o] of clients) if (oid !== id) send(o, msg);
   });
+  let gone = false;
   const drop = () => {
+    if (gone) return; gone = true;
+    clearTimeout(hello);
+    const n = (perIp.get(ip) || 1) - 1; n > 0 ? perIp.set(ip, n) : perIp.delete(ip);
     mutes.delete(ws);
     if (!id || !clients.delete(id)) return;
     listDirty = true;
@@ -146,6 +224,8 @@ setInterval(() => {
   for (const c of clients.values()) send(c, msg);
 }, 1000);
 setInterval(() => { const hb = JSON.stringify({ t: 'hb' }); for (const c of clients.values()) send(c, hb); }, 2000);
-setInterval(() => { console.log(`gracze: ${clients.size}, odebrane/s: ${(stats.in / 30).toFixed(0)}, wysłane/s: ${(stats.out / 30).toFixed(0)}`); stats = { in: 0, out: 0 }; }, 30000);
+setInterval(() => { const now = Date.now(); for (const [ip, f] of fails) if (f.until < now && !f.n) fails.delete(ip); }, 60e3);
+setInterval(() => { console.log(`gracze: ${clients.size}, odebrane/s: ${(stats.in / 30).toFixed(0)}, wysłane/s: ${(stats.out / 30).toFixed(0)}, odrzucone: ${stats.drop}`); stats = { in: 0, out: 0, drop: 0 }; }, 30000);
+process.on('uncaughtException', (e) => console.error('błąd (serwer działa dalej):', e && e.stack || e));   // jeden zły pakiet nie wyłącza gry wszystkim
 
 server.listen(PORT, () => console.log('Magic Beach Motel — serwer na porcie ' + PORT));

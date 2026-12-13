@@ -1,9 +1,10 @@
 // Inni gracze z lobby: model postaci (skin z wiadomości), płynne dociąganie pozycji i obrotu,
 // animacje te same co u własnej postaci (animate dostaje „udawanego gracza” z przesłanym stanem).
 import * as THREE from 'three';
-import { createCharacter } from './character.js?v=2612130120';
+import { createCharacter } from './character.js?v=2612130200';
 
 export function setNick(r, nick) {
+  nick = globalThis.mbmCensor ? globalThis.mbmCensor(nick) : String(nick);   // filtr wyzwisk (server/chatfilter.js)
   r.nick = nick;
   if (r.label) { r.model.root.remove(r.label); r.label.material.map.dispose(); r.label.material.dispose(); }
   const c = document.createElement('canvas'); c.width = 256; c.height = 64;
