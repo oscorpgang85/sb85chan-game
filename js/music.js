@@ -9,6 +9,7 @@ export class Music {
     this.userVolume = 1;          // suwak głośności gracza (0..1)
     this.fadeSpeed = fadeSpeed;   // o ile zmienia się głośność na sekundę
     this.reasons = new Set();
+    this.audio.addEventListener('error', () => { this.broken = true; });   // brak pliku = cisza (bez ponawiania)
   }
 
   // od początku utworu (np. przy każdym buchu z e-papierosa)
@@ -22,6 +23,7 @@ export class Music {
   }
 
   update(dt) {
+    if (this.broken) return;
     const max = this.maxVolume * this.userVolume;
     const target = this.reasons.size ? max : 0;
     const a = this.audio;

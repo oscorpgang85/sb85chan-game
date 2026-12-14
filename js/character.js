@@ -4,8 +4,8 @@
 // więc z przodu postać wygląda dokładnie jak na obrazku.
 // Postać patrzy w +Z (lokalnie). Pozycja grupy = stopy.
 import * as THREE from 'three';
-import { imageTexture } from './textures.js?v=2612130200';
-import { buildHoodie } from './hoodie.js?v=2612130200';
+import { imageTexture } from './textures.js?v=2612141300';
+import { buildHoodie } from './hoodie.js?v=2612141300';
 
 const CYAN = 0x00ffff;    // dokładnie jak w Paincie
 const BLACK = 0x000000;
@@ -84,6 +84,33 @@ function buildEar(side) {
   ear.scale.set(0.12, 0.42, 0.055);
   ear.position.set(0.05 * side, -0.37, 0);
   return ear;
+}
+
+// łyżwa: but, cholewka, sznurówki, płoza z płozą-łukiem na przodzie (wspólne geometrie)
+let skateParts = null;
+function makeSkate() {
+  if (!skateParts) {
+    const boot = new THREE.MeshLambertMaterial({ color: 0x1a1a1e }), lace = new THREE.MeshBasicMaterial({ color: 0xf2f2f2 }), blade = new THREE.MeshPhongMaterial({ color: 0xd8dde4, specular: 0xffffff, shininess: 90 });
+    // współrzędne biodra: noga to walec y −0,12…0 — cholewka go obejmuje, but zastępuje stopę, płoza pod spodem
+    const pad = new THREE.MeshLambertMaterial({ color: 0x3a3a40 });
+    skateParts = [
+      [new THREE.CylinderGeometry(0.1, 0.106, 0.18, 14), boot, 0, -0.08, 0],                     // cholewka na całą nogę
+      [new THREE.CylinderGeometry(0.108, 0.108, 0.035, 14), pad, 0, 0.012, 0],                   // wyściółka u góry
+      [new THREE.BoxGeometry(0.17, 0.09, 0.22), boot, 0, -0.165, 0.035],                         // but
+      [new THREE.SphereGeometry(1, 12, 8).scale(0.085, 0.05, 0.07), boot, 0, -0.165, 0.145],     // zaokrąglony nosek
+      [new THREE.BoxGeometry(0.16, 0.025, 0.06), pad, 0, -0.2, -0.065],                          // obcas
+      [new THREE.BoxGeometry(0.025, 0.012, 0.13), lace, 0, -0.118, 0.105],                       // język
+      ...[-0.03, -0.065, -0.1].map(y => [new THREE.BoxGeometry(0.1, 0.012, 0.012), lace, 0, y, 0.102]),   // sznurowanie na cholewce
+      ...[0.06, 0.1].map(z => [new THREE.BoxGeometry(0.13, 0.012, 0.012), lace, 0, -0.118, z]),          // sznurowanie na bucie
+      [new THREE.BoxGeometry(0.03, 0.05, 0.04), blade, 0, -0.232, 0.12],                         // mocowanie płozy (przód)
+      [new THREE.BoxGeometry(0.03, 0.05, 0.04), blade, 0, -0.232, -0.06],                        // (tył)
+      [new THREE.BoxGeometry(0.014, 0.028, 0.36), blade, 0, -0.268, 0.03],                       // płoza
+      [new THREE.TorusGeometry(0.035, 0.007, 4, 8, Math.PI / 2).rotateY(Math.PI / 2), blade, 0, -0.247, 0.205],   // podwinięty czubek
+    ];
+  }
+  const g = new THREE.Group();
+  for (const [geo, m, x, y, z] of skateParts) { const me = new THREE.Mesh(geo, m); me.position.set(x, y, z); g.add(me); }
+  return g;
 }
 
 // ---------- skin „postac” (reference/postac.png) ----------
@@ -377,6 +404,7 @@ export function createCharacter(skinName = 'postac') {
 
   // ---------- animacje (wzorowane klatka po klatce na filmie "super mario 64 all moves") ----------
   let walkPhase = 0;
+  let skPhase = 0, skZL = 0, skZR = 0, spinV = 0, spinA = 0;   // spinV/spinA: piruet (prędkość, kąt obrotu tułowia)   // łyżwy: faza odepchnięć, odchylenie nóg na boki
   let squash = 0;
   let wasGround = true;
   let crawlBlend = 0;   // 0 = stoi, 1 = na czworaka (płynne przejście)
@@ -468,6 +496,21 @@ export function createCharacter(skinName = 'postac') {
       // siedzi na krześle: nogi zgięte do przodu, ręce na kolanach, lekko odchylona
       lift = 0.12; lL = lR = -1.45; aL = aR = -0.55; oL = oR = 0.25; lean = -0.08;
       headTilt = Math.sin(t * 0.7) * 0.05; headYaw = Math.sin(t * 0.4) * 0.25;
+      if (p.swingA !== undefined) {
+        // huśtawka: ręce w górę na łańcuchach, w przód — nogi wyprostowane i odchylenie do tyłu, w tył — nogi pod siedzisko;
+        // tułów przechyla się razem z łańcuchami
+        const kick = p.swingV || 0;
+        aL = aR = -2.6; oL = oR = 0.42;   // dłonie na łańcuchach po bokach głowy
+        lL = lR = -1.35 - 0.45 * kick; kL = kR = 1 - 0.15 * Math.max(0, -kick);
+        flip = -p.swingA; lean = -0.3 * kick;   // całe ciało obraca się z łańcuchami bez opóźnienia (lean jest wygładzany i odstawał od siedziska) headTilt = 0.25 * kick; headYaw = 0;
+      }
+      if (p.slideA !== undefined) {
+        // zjeżdżalnia: nogi wyprostowane w dół rynny, plecy odchylone tym mocniej, im szybciej jedzie, ręce w górę („łiii”) i lekko machają
+        const k = Math.min(1, p.slideA / 0.45);
+        lL = lR = -1.5 + 0.15 * k; kL = kR = 1; lift = 0.08;
+        lean = -0.12 - 0.55 * k; headTilt = -0.15 * k; headYaw = 0;
+        aL = -2.3 - 0.4 * k + Math.sin(t * 9) * 0.15 * k; aR = -2.3 - 0.4 * k - Math.sin(t * 9) * 0.15 * k; oL = oR = 0.55 + 0.4 * k;
+      }
       bob = Math.sin(t * 1.6) * 0.006;
       snap = true;
     } else if (st === 'lie') {
@@ -520,11 +563,13 @@ export function createCharacter(skinName = 'postac') {
       snap = true;
     } else if (st === 'climb') {
       // wspinanie: ręce w górę na szczeblach, na zmianę
-      walkPhase += dt * Math.abs(p.vy) * 3;
-      const s = Math.sin(walkPhase);
-      aL = -2.5 + s * 0.35; aR = -2.5 - s * 0.35;
-      lL = s * 0.5; lR = -lL;
-      oL = oR = 0.2;
+      // na drabince: ręka i przeciwna noga sięgają wyżej na zmianę (p.climbPh = szczeble × π), tułów przy szczeblach, głowa patrzy w górę
+      if (p.climbPh !== undefined) walkPhase = p.climbPh; else walkPhase += dt * Math.abs(p.vy) * 3;
+      const s = Math.sin(walkPhase), up = Math.abs(Math.sin(walkPhase));
+      aL = -2.45 - s * 0.45; aR = -2.45 + s * 0.45;          // wyciągnięta ręka sięga po wyższy szczebel
+      lL = -0.35 + s * 0.75; lR = -0.35 - s * 0.75;          // przeciwna noga wchodzi stopień wyżej (zgięta do przodu)
+      kL = 1 - Math.max(0, s) * 0.25; kR = 1 - Math.max(0, -s) * 0.25;
+      oL = oR = 0.28; lean = 0.12 + up * 0.06; headTilt = -0.3; bob = up * 0.03;
     } else if (st === 'crouch' || st === 'crouchslide') {
       oL = oR = 0.15;
       bob = st === 'crouch' ? Math.sin(t * 2.5) * 0.008 : 0;
@@ -667,6 +712,54 @@ export function createCharacter(skinName = 'postac') {
       else if (ea === 'ahh') { aL = -0.8; oL = 0.3; headTilt = -0.2; oR = 0.6; }
       else if (ea === 'toss') { aL = -2.3; oL = 0.7; lean = -0.05; }
     }
+    // śnieżki (snow.js): scoop = schyla się i nabiera śnieg, roll = toczy kulkę w dłoniach, pat = ubija,
+    // aim = zamach prawą ręką za głowę, throw = wyrzut do przodu
+    const sn = p.snow;
+    if (sn) {
+      if (sn === 'scoop') { aL = aR = -0.35 + Math.sin(t * 10) * 0.08; oL = oR = 0.18; lean = 0.6; headTilt = 0.35; }
+      else if (sn === 'roll') { aL = -1.15 + Math.sin(t * 13) * 0.22; aR = -1.15 - Math.sin(t * 13) * 0.22; oL = oR = 0.04; lean = 0.2; headTilt = 0.3; }
+      else if (sn === 'pat') { aL = aR = -1.3; oL = oR = 0.02 + Math.abs(Math.sin(t * 22)) * 0.12; lean = 0.15; headTilt = 0.25; }
+      else if (sn === 'aim') { aL = -2.9; oL = 0.35; aR = -1.25; oR = 0.1; lean = -0.18; headTilt = -0.05; }
+      else if (sn === 'throw') { aL = -1.0; oL = 0.1; aR = 0.35; oR = 0.2; lean = 0.3; headTilt = 0.08; }
+    }
+    // łyżwy na lodowisku: długie wymachy nóg na boki, pochylenie, ręce na zmianę
+    // jazda (walk): odepchnięcie nogą w bok i do tyłu, druga noga ugięta niesie ciężar, tułów pochylony i przechyla się
+    // nad nogą podporową, ręce zamiatają na przemian w poprzek ciała; ślizg (idle z prędkością): nogi razem, przykuc,
+    // ręce rozłożone do balansu; stanie na lodzie: lekkie chwianie się i machanie rękami
+    let zL = 0, zR = 0;
+    const onSkates = p.skate && !sn && (st === 'walk' || st === 'idle');
+    // piruet: prędkość obrotu narasta, ręce schodzą nad głowę, wolna noga uniesiona i zgięta; po puszczeniu obrót wygasa
+    spinV = p.spin && onSkates ? Math.min(17, spinV + dt * 22) : Math.max(0, spinV - dt * 14);
+    if (spinV > 0) spinA += spinV * dt; else spinA = 0;
+    if (onSkates) {
+      const v = Math.abs(p.speed || 0);
+      if (spinV > 0.5) {
+        const k = Math.min(1, spinV / 12);
+        aL = aR = -1.4 - 1.5 * k; oL = oR = 0.9 - 0.75 * k;   // ręce z boków nad głowę (szybszy obrót)
+        lR = -0.75 * k; kR = 1 - 0.3 * k; zR = 0.25 * k; zL = -0.04;
+        lean = 0.05; headTilt = -0.1; lift = 0.02 * k; bob = 0;
+      } else if (st === 'walk') {
+        skPhase += dt * (2.2 + v * 0.3);
+        const w = Math.sin(skPhase), pL = Math.max(0, w), pR = Math.max(0, -w);   // która noga się odpycha
+        zL = -0.55 * pL; zR = 0.55 * pR;                 // noga odpychająca wyjeżdża w bok…
+        lL = 0.45 * pL - 0.1 * pR; lR = 0.45 * pR - 0.1 * pL;   // …i do tyłu, podporowa lekko do przodu
+        kL = 1 - 0.14 * pR; kR = 1 - 0.14 * pL;          // kolano nogi podporowej ugięte
+        aL = -w * 1.0; aR = w * 1.0; oL = 0.25 + 0.25 * pR; oR = 0.25 + 0.25 * pL;
+        lean = 0.42; roll += w * 0.13; twist += w * 0.12; lift = -0.05 - 0.03 * Math.abs(w);
+        headTilt = -0.25;                                 // głowa patrzy przed siebie mimo pochylenia
+        bob = 0;                                          // na łyżwach się nie podskakuje, tylko sunie
+      } else if (v > 0.4) {
+        const sw = Math.sin(t * 1.6);
+        lL = lR = 0.05; kL = kR = 0.9; zL = -0.06; zR = 0.06;
+        aL = aR = -0.35; oL = oR = 0.95 + sw * 0.08; lean = 0.32; roll += sw * 0.06; lift = -0.07; headTilt = -0.2;
+      } else {
+        const wob = Math.sin(t * 2.3) + Math.sin(t * 3.7) * 0.5;
+        zL = -0.1; zR = 0.1; kL = kR = 0.94;
+        aL = -0.3 + Math.sin(t * 5.1) * 0.25; aR = -0.3 - Math.sin(t * 4.3) * 0.25; oL = oR = 0.6 + wob * 0.12;
+        roll += wob * 0.045; lean = 0.12;
+      }
+      lift += 0.1;   // stoi na płozach (płoza ~10 cm pod podeszwą)
+    }
     const ph = p.phonePose;
     if (ph && (st === 'walk' || st === 'idle' || st === 'land')) {
       if (ph === 'hold') { aL = -1.25; oL = 0.25; }
@@ -698,7 +791,22 @@ export function createCharacter(skinName = 'postac') {
     const hs = Math.max(0.001, cur.hand);
     hands[0].scale.set(hs, hs / cur.sL, hs); hands[1].scale.set(hs, hs / cur.sR, hs);   // dłoń się nie rozciąga razem z ręką
     legs[0].scale.y = cur.kL; legs[1].scale.y = cur.kR;
-    pivot.rotation.set(flip + cur.lean + 1.2 * C, twist, roll);
+    const kz = Math.min(1, dt * 12); skZL += (zL - skZL) * kz; skZR += (zR - skZR) * kz;
+    legs[0].rotation.z = skZL; legs[1].rotation.z = skZR;
+    // łyżwy na stopach: czarny but z białymi sznurówkami i srebrna płoza
+    for (const leg of legs) {
+      let sk = leg.userData.skate;
+      if (!sk && onSkates) {
+        sk = leg.userData.skate = makeSkate();
+        const foot = leg.children.find(c => c.isMesh && c.geometry.type === 'SphereGeometry');
+        leg.userData.foot = foot;
+        // but stoi w miejscu stopy; płoza kończy się na wysokości podeszwy (nie wchodzi w lód)
+        // (cała postać jest na łyżwach podniesiona o wysokość płozy — lift w pozie)
+        leg.add(sk);
+      }
+      if (sk) { sk.visible = onSkates; if (leg.userData.foot) leg.userData.foot.visible = !onSkates; }
+    }
+    pivot.rotation.set(flip + cur.lean + 1.2 * C, twist + spinA, roll);
     pivot.position.y = 0.65 + bob + cur.lift - 0.27 * C - 0.33 * lying;
     if (st !== 'ragdoll') ragAngle = 0;
     squashG.scale.set(1 + (1 - sy) * 0.5, sy, 1 + (1 - sy) * 0.5);

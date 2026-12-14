@@ -21,6 +21,7 @@ export class Footsteps {
     this.getVolume = getVolume;
     this.ctx = null;
     this.buffers = {};
+    this.slices = {};
     this.phase = 0;
     this.foot = 0;
     this.wasGround = true;
@@ -48,7 +49,10 @@ export class Footsteps {
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     this.master = this.ctx.createGain();
     this.master.connect(this.ctx.destination);
-    if (!ctx) for (const name of ['jump', 'dash', 'vista']) this.load(name, `assets/sfx/${name}.mp3`);
+    if (!ctx) for (const name of ['jump', 'dash', 'vista', 'oof']) this.load(name, `assets/sfx/${name}.mp3`);
+    // nagrania kroków po śniegu i jazdy na łyżwach: dzielone na pojedyncze kroki — każdy krok w grze gra jeden wycinek,
+    // więc tempo zawsze zgadza się z chodzeniem (szybciej idziesz = częstsze kroki)
+    if (!ctx) for (const [name, gap, max] of [['snieg-kroki', 0.3, 0.42], ['lyzwy', 0.45, 0.75]]) this.load(name, `assets/sfx/${name}.mp3`).then(() => { if (this.buffers[name]) this.slices[name] = sliceSteps(this.buffers[name], gap, max); });
   }
 
   async load(name, url) {
@@ -106,7 +110,10 @@ export class Footsteps {
   step(surface, loud = 1) {
     this.count++;
     this.lastSurface = surface;
+    this.onStep?.(surface, loud);
     if (surface === 'water') { this.slosh(loud); return; }
+    if (surface === 'snow') { this.snowStep(loud); return; }
+    if (surface === 'ice') { this.scrape(loud, this.speed || 0); return; }
     const s = SURFACES[surface] || SURFACES.wood;
     const t = this.ready(this.getVolume() * loud * s.v * 0.32);
     if (t === null) return;
@@ -116,6 +123,56 @@ export class Footsteps {
     this.tone(t, 'triangle', note * 1.5, note, 0.9, s.d, 1800);
     if (s.ring) this.tone(t, 'sine', note * s.ring, note * s.ring * 0.98, 0.25, s.d * 1.3, 4000);   // metal dzwoni
     this.noiseBurst(t, s.nf, s.nf * 0.4, s.nv, s.nd);
+  }
+
+  // jeden wycinek nagrania (losowy krok), lekko zmieniona wysokość, żeby się nie powtarzało; bez nagrania — syntezowany
+  sample(name, vol, rate = 1) {
+    const sl = this.slices[name];
+    if (!sl || !sl.length) return false;
+    const t = this.ready(vol);
+    if (t === null) return true;
+    let k = (Math.random() * sl.length) | 0;
+    if (k === this.lastSlice && sl.length > 1) k = (k + 1) % sl.length;
+    this.lastSlice = k;
+    const [off, full, boost] = sl[k], r = rate * (0.94 + Math.random() * 0.12), dur = Math.min(full, Math.max(0.15, (this.stepGap || 1) * 1.25 * r));   // nie dłużej niż krok w grze
+    const src = this.ctx.createBufferSource(); src.buffer = this.buffers[name]; src.playbackRate.value = r;
+    const g = this.ctx.createGain(), len = dur / r;
+    g.gain.setValueAtTime(boost, t); g.gain.setValueAtTime(boost, t + len * 0.7); g.gain.linearRampToValueAtTime(0, t + len);
+    src.connect(g).connect(this.out); src.start(t, off, dur);
+    return true;
+  }
+
+  snowStep(loud = 1) {   // (nie „crunch” — ta nazwa to chrupanie przekąsek niżej)
+    if (this.sample('snieg-kroki', this.getVolume() * loud * 0.19, 0.85)) return;
+    const t = this.ready(this.getVolume() * loud * 0.7);
+    if (t === null) return;
+    this.noiseBurst(t, 1400, 250, 0.9, 0.13);
+    for (let i = 0; i < 10; i++) this.noiseBurst(t + 0.008 + i * (0.009 + Math.random() * 0.01), 3300 * (0.75 + Math.random() * 0.6), 1200, 0.5 + Math.random() * 0.5, 0.03);
+  }
+
+  // łyżwy: każde odepchnięcie = jeden przejazd płozy z nagrania (szybciej jedziesz = trochę wyżej i krócej)
+  scrape(loud = 1, speed = 0) {
+    if (this.sample('lyzwy', this.getVolume() * loud * 0.2, 0.75 + Math.min(1, speed / 11) * 0.12)) return;
+    const t = this.ready(this.getVolume() * loud * 0.45);
+    if (t === null) return;
+    this.noiseBurst(t, 8000, 2500, 0.8, 0.25);
+  }
+
+  // ciągły szum płozy sunącej po lodzie (głośność rośnie z prędkością; piruet = mocniejszy, wyższy)
+  glide(speed, spin = false) {
+    const vol = this.getVolume();
+    if (!this.ctx || this.ctx.state !== 'running') { if (vol > 0 && speed > 0) this.ready(vol); return; }
+    if (!this.glideG) {
+      const src = this.ctx.createBufferSource(); src.buffer = this.noise; src.loop = true;
+      this.glideF = this.ctx.createBiquadFilter(); this.glideF.type = 'bandpass'; this.glideF.Q.value = 0.8;
+      this.glideG = this.ctx.createGain(); this.glideG.gain.value = 0;
+      src.connect(this.glideF).connect(this.glideG).connect(this.master); src.start();
+    }
+    const target = vol <= 0 || !spin ? 0 : 0.12 * vol;   // jazdę gra nagranie łyżew; ciągły syk tylko przy piruecie
+    const now = this.ctx.currentTime;
+    this.glideG.gain.setTargetAtTime(target, now, 0.08);
+    this.glideF.frequency.setTargetAtTime(spin ? 6500 : 3800 + speed * 180, now, 0.1);
+    this.glideLevel = target;   // (do testów)
   }
 
   // krok w wodzie: chlupnięcie + bąbelek
@@ -319,7 +376,7 @@ export class Footsteps {
   }
 
   // dźwięk z pliku użytkownika (skok, dash)
-  play(name, rate = 1, gain = 1) {
+  play(name, rate = 1, gain = 1, dur) {   // dur = tylko początek pliku (s)
     this.played.push(name);
     const t = this.ready(this.getVolume() * 0.8 * gain);
     if (t === null || !this.buffers[name]) return;
@@ -327,7 +384,7 @@ export class Footsteps {
     src.buffer = this.buffers[name];
     src.playbackRate.value = rate;
     src.connect(this.out);
-    src.start(t);
+    src.start(t, 0, dur);
   }
 
   // co klatkę: skok/dash (zmiana stanu), plusk przy wejściu do wody, kroki w rytm animacji, mocniejszy krok po lądowaniu
@@ -345,12 +402,29 @@ export class Footsteps {
     if (player.onGround && !this.wasGround && st !== 'bounce' && !inWater) this.step(surface, 1.3);
     this.wasGround = player.onGround;
     let rate = 0, loud = 1;
-    if (st === 'walk' && player.onGround && sp > 0.3) rate = 4 + sp * 1.6;                  // jak walkPhase w character.js
+    this.speed = sp;
+    if (st === 'walk' && player.onGround && sp > 0.3) rate = surface === 'ice' ? 2.2 + sp * 0.3 : 4 + sp * 1.6;   // jak skPhase / walkPhase w character.js
     else if (st === 'crawl' && sp > 0.2) { rate = 4 + sp * 4; loud = 0.45; }
     else if (st === 'skid' && sp > 1) { rate = 18; loud = 0.5; }
     if (!rate) { this.phase = 0; return; }
+    this.stepGap = Math.PI / rate;
     const before = Math.floor(this.phase / Math.PI);
     this.phase += dt * rate;
     if (Math.floor(this.phase / Math.PI) !== before) this.step(surface, loud * (0.6 + Math.min(1, sp / 7) * 0.5));
   }
+}
+
+// podział nagrania na pojedyncze kroki: obwiednia co 20 ms, krok = skok głośności ponad próg, co najmniej `gap` s od
+// poprzedniego; wycinek od chwili tuż przed krokiem do następnego (najwyżej `max` s). Zwraca [[start, długość], ...]
+export function sliceSteps(buf, gap, max) {
+  const d = buf.getChannelData(0), sr = buf.sampleRate, win = Math.round(sr * 0.02), env = [];
+  for (let i = 0; i + win < d.length; i += win) { let s = 0; for (let j = 0; j < win; j += 4) s += d[i + j] * d[i + j]; env.push(Math.sqrt(s / (win / 4))); }
+  const sorted = [...env].sort((a, b) => a - b), thr = sorted[Math.floor(sorted.length * 0.9)] * 0.45;
+  const on = [];
+  for (let k = 1; k < env.length; k++) if (env[k] > thr && env[k - 1] <= thr && (!on.length || (k - on[on.length - 1]) * 0.02 >= gap)) on.push(k);
+  return on.map((k, n) => {
+    const t0 = Math.max(0, k * 0.02 - 0.02), t1 = n + 1 < on.length ? on[n + 1] * 0.02 - 0.03 : buf.duration, len = Math.min(max, t1 - t0);
+    let pk = 0; for (let i = Math.floor(t0 * sr), e = Math.min(d.length, Math.floor((t0 + len) * sr)); i < e; i++) pk = Math.max(pk, Math.abs(d[i]));
+    return [t0, len, Math.min(4, 0.95 / Math.max(pk, 1e-3))];   // wzmocnienie: każdy krok do pełnej głośności (nagranie jest ciche)
+  }).filter(([, len]) => len > 0.12);
 }

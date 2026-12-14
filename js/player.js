@@ -3,7 +3,7 @@
 // ciosy (pięść-pięść-kopniak), kopnięcie z wyskoku, szczupak + ślizg na brzuchu + przewrót, wślizg,
 // podcięcie (breakdance), odbicie od ściany z oszołomieniem. Wzór: film "super mario 64 all moves".
 import * as THREE from 'three';
-import { STEP, AIR_STEP } from './world.js?v=2612130200';
+import { STEP, AIR_STEP } from './world.js?v=2612141300';
 
 const R = 0.32;          // promień gracza
 const H = 1.4;           // wysokość gracza
@@ -277,9 +277,9 @@ export class Player {
       this.facing += Math.max(-turn, Math.min(turn, d));
       if (this.marioRun) this.runT = mag > 0.85 && Math.abs(d) < 0.4 ? this.runT + dt : Math.max(0, this.runT - dt * 4);
       const top = this.sonic ? SONIC_RUN : this.marioRun ? RUN + DASH_ADD * Math.max(0, Math.min(1, this.runT - 0.9)) : RUN;
-      const want = top * mag * Math.max(0.3, Math.cos(d * 0.5));
+      const want = top * mag * Math.max(0.3, Math.cos(d * 0.5)) * (ice ? 1.45 : 1);   // na łyżwach szybciej niż biegiem
       const before = this.speed, fast = (this.sonic || this.marioRun) && this.speed >= RUN;
-      const rate = (want > this.speed ? (fast ? (this.sonic ? SONIC_ACCEL : 5) : ACCEL) : (fast ? SONIC_DECEL : DECEL)) * (ice ? 0.25 : 1);
+      const rate = (want > this.speed ? (fast ? (this.sonic ? SONIC_ACCEL : 5) : ACCEL) : (fast ? SONIC_DECEL : DECEL)) * (ice ? (want > this.speed ? 0.6 : 0.25) : 1);
       this.speed += Math.sign(want - this.speed) * Math.min(Math.abs(want - this.speed), rate * dt);
       if (before < 1 && mag > 0.8 && this.state === 'idle') this.dust(2, 0.15);   // ruszanie z miejsca — kurz spod butów
       this.setState('walk');

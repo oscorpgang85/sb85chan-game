@@ -6,7 +6,6 @@
 import * as THREE from 'three';
 import { CSS3DRenderer, CSS3DObject } from 'three/addons/renderers/CSS3DRenderer.js';
 
-const PX = 1280;   // szerokość iframe w pikselach (wysokość z proporcji ekranu)
 
 // link / id → 11-znakowe id filmu (youtu.be/…, watch?v=…, shorts/…, embed/…, samo id)
 export function parseYouTube(s) {
@@ -17,18 +16,19 @@ export function parseYouTube(s) {
 }
 
 export class CinemaScreen {
-  constructor(cinema, camera, net) {
+  constructor(cinema, camera, net, PX = 1280) {   // PX: szerokość iframe w pikselach (mniejsza = YouTube daje lżejszą jakość)
     this.cinema = cinema; this.camera = camera; this.net = net;
-    this.vid = null; this.startedAt = 0; this.pausedAt = null; this.shown = false; this.volume = 1;
+    this.vid = null; this.startedAt = 0; this.pausedAt = null; this.shown = false; this.loaded = false; this.volume = 1;
     const { w, h } = cinema.screenSize;
     this.css = new CSS3DRenderer();
     const el = this.css.domElement; el.id = 'yt-layer';
-    el.style.cssText = 'position:fixed;inset:0;pointer-events:none;display:none';   // bez z-index + pierwszy w <body> = pod canvasem gry, nad tłem strony
+    el.style.cssText = 'position:fixed;inset:0;pointer-events:none;visibility:hidden';   // bez z-index + pierwszy w <body> = pod canvasem gry, nad tłem strony
     document.body.prepend(el);
     this.box = document.createElement('div');
     this.box.style.cssText = `width:${PX}px;height:${Math.round(PX * h / w)}px;background:#000`;
     this.obj = new CSS3DObject(this.box);
-    this.obj.position.copy(cinema.screen.position);
+    cinema.screen.updateWorldMatrix(true, false);   // ekran może być obrócony (telewizor w bloku patrzy na +x)
+    cinema.screen.getWorldPosition(this.obj.position); cinema.screen.getWorldQuaternion(this.obj.quaternion);
     this.obj.scale.setScalar(w / PX);
     this.scene = new THREE.Scene(); this.scene.add(this.obj);
     this.idleMat = cinema.screen.material;
@@ -42,7 +42,7 @@ export class CinemaScreen {
   play(vid, pos = 0, send = true, paused = false) {
     this.vid = vid; this.startedAt = Date.now() - pos * 1000; this.pausedAt = paused ? pos : null;
     this.iframe = null; this.box.replaceChildren();
-    if (this.shown) this.mount();
+    if (this.loaded) this.mount();
     if (send) this.broadcast();
   }
   get paused() { return this.pausedAt !== null; }
@@ -83,20 +83,19 @@ export class CinemaScreen {
     this.cmd(v > 0 ? 'unMute' : 'mute');
   }
 
-  // co klatkę: w kinie widać i słychać film, poza kinem iframe znika (dźwięk też)
-  update(inside, volume) {
-    if (inside !== this.shown) {
-      this.shown = inside;
-      this.css.domElement.style.display = inside ? '' : 'none';
-      if (inside) { this.mount(); if (!this.vid) this.net.send({ t: 'ytq' }); }
+  // co klatkę: w środku widać i słychać film. keep = poza salą iframe zostaje załadowany, tylko schowany i wyciszony
+  // (ładowanie odtwarzacza YouTube przycina grę, więc telewizor w bloku ładuje go raz, przy wejściu do klatki)
+  update(inside, volume, keep = inside, audible = inside) {   // audible: słychać też spoza sali (dźwięk zza ściany, głośność liczy wołający)
+    if (keep !== this.loaded) {
+      this.loaded = keep;
+      if (keep) { this.mount(); this.css.render(this.scene, this.camera); if (!this.vid) this.net.send({ t: 'ytq' }); }   // (pierwsze ustawienie iframe zacina przeglądarkę — od razu przy ładowaniu, nie przy wejściu do sali)
       else { this.iframe = null; this.box.replaceChildren(); }
     }
-    const playing = inside && !!this.vid;
+    if (inside !== this.shown) { this.shown = inside; this.css.domElement.style.visibility = inside ? '' : 'hidden'; }   // (visibility, nie display: pokazanie bez przeliczania iframe — bez zacięcia)
+    const playing = inside && !!this.vid, vol = audible && this.vid ? volume : 0;
     this.cinema.screen.material = playing ? this.holeMat : this.idleMat;
-    if (playing) {
-      if (Math.abs(volume - this.volume) > 0.01) this.setVolume(volume);
-      this.css.render(this.scene, this.camera);
-    }
+    if (this.loaded && Math.abs(vol - this.volume) > 0.01) this.setVolume(vol);
+    if (playing) this.css.render(this.scene, this.camera);
     return playing;
   }
 }
