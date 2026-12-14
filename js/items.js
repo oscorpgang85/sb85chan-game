@@ -1,7 +1,7 @@
 // Przedmioty do ekwipunku: definicje (nazwa, ikonka pikselowa, model 3D, co się dzieje przy użyciu).
 // Nowy przedmiot = nowy wpis w ITEMS (+ ewentualnie obsługa w main.js w useItem).
 import * as THREE from 'three';
-import { imageTexture } from './textures.js?v=2612141300';
+import { imageTexture } from './textures.js?v=2612141900';
 
 // ikonka 16×16 rysowana pikselami → dataURL (pokazywana powiększona bez wygładzania)
 function icon(draw) {
@@ -271,3 +271,46 @@ for (const [name, glow, body] of VAPE_COLORS) {
     icon: vapeIcon(glow, body),
   };
 }
+
+// megafon (z łóżka w pokoju z komputerem w mieszkaniu na blokowisku): Q = fraza z nagrania użytkownika (main.js)
+// tuba wzdłuż +z, rączka pod spodem (−y), środek rączki w (0, 0, 0) — tam trzyma dłoń
+export function makeMegafon() {
+  const g = new THREE.Group();
+  const white = new THREE.MeshLambertMaterial({ color: 0xf2f0ea, side: THREE.DoubleSide }), red = lam(0xd42a20), dark = lam(0x222226), grey = lam(0x8a8e94), yellow = lam(0xf0c020);
+  const Y = 0.09;   // oś tuby nad rączką
+  // tuba: wywinięty lejek (profil obracany), od gardła r 4,5 cm do wylotu r 13 cm
+  const prof = []; for (let i = 0; i <= 10; i++) { const u = i / 10; prof.push(new THREE.Vector2(0.045 + 0.085 * Math.pow(u, 1.7), u * 0.26)); }
+  const horn = new THREE.Mesh(new THREE.LatheGeometry(prof, 20).rotateX(Math.PI / 2), white); horn.position.set(0, Y, 0.02); g.add(horn);
+  const inner = new THREE.Mesh(new THREE.CircleGeometry(0.046, 16), dark); inner.position.set(0, Y, 0.022); g.add(inner);   // głośnik w gardle
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.05, 12).rotateX(Math.PI / 2), grey); cone.position.set(0, Y, 0.05); g.add(cone);   // korektor fazy
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.131, 0.012, 6, 24), red); rim.position.set(0, Y, 0.28); g.add(rim);   // gumowy brzeg wylotu
+  const band = new THREE.Mesh(new THREE.TorusGeometry(0.069, 0.008, 5, 20), red); band.position.set(0, Y, 0.15); g.add(band);
+  // korpus z bateriami: czerwony walec, szare pierścienie, tylna pokrywa z kratką mikrofonu
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.056, 0.16, 16).rotateX(Math.PI / 2), red); body.position.set(0, Y, -0.06); g.add(body);
+  for (const z of [0.015, -0.135]) { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.018, 16).rotateX(Math.PI / 2), grey); r.position.set(0, Y, z); g.add(r); }
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.058, 0.03, 16).rotateX(Math.PI / 2), dark); cap.position.set(0, Y, -0.158); g.add(cap);
+  for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2, rr = i ? 0.026 : 0; const h = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.006, 6).rotateX(Math.PI / 2), grey); h.position.set(Math.cos(a) * rr, Y + Math.sin(a) * rr, -0.174); g.add(h); }
+  // naklejka z boku i przyciski na górze (syrena, głośność)
+  const label = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.04, 0.08), lam(0xffffff)); label.position.set(0.056, Y, -0.06); g.add(label);
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.005, 0.01, 0.08), red); stripe.position.set(0.057, Y, -0.06); g.add(stripe);
+  const siren = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.012, 10), yellow); siren.position.set(0, Y + 0.06, -0.03); g.add(siren);
+  const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.016, 8), dark); knob.position.set(0, Y + 0.06, -0.09); g.add(knob);
+  const led = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.004, 0.008), new THREE.MeshBasicMaterial({ color: 0x40ff60 })); led.position.set(0.018, Y + 0.057, -0.06); g.add(led);
+  // pistoletowa rączka ze spustem i kabłąkiem, pasek na rękę od rączki do korpusu
+  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.12, 0.05), dark); grip.position.set(0, 0, -0.07); grip.rotation.x = -0.25; g.add(grip);
+  for (let i = 0; i < 4; i++) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.008, 0.012), lam(0x111114)); r.position.set(0, -0.04 + i * 0.025, -0.05 + i * 0.006); r.rotation.x = -0.25; g.add(r); }   // ryflowanie
+  const trig = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.04, 0.014), red); trig.position.set(0, 0.03, -0.022); trig.rotation.x = 0.3; g.add(trig);
+  const guard = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.005, 4, 10, Math.PI), dark); guard.rotation.y = Math.PI / 2; guard.position.set(0, 0.02, -0.03); g.add(guard);
+  const strap = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.005, 4, 12, Math.PI), lam(0x1a1a1a)); strap.rotation.set(0, Math.PI / 2, Math.PI); strap.position.set(0, -0.03, -0.12); g.add(strap);
+  g.userData.horn = horn;
+  return g;
+}
+ITEMS.megafon = {
+  name: 'Megafon', verb: 'Krzyknij', tool: true, make: makeMegafon,
+  msgs: ['Megafon. Q = krzycz.'],
+  icon: icon(g => {
+    px(g, '#f2f0ea', 7, 4, 2, 8); px(g, '#f2f0ea', 9, 3, 2, 10); px(g, '#f2f0ea', 11, 2, 2, 12); px(g, '#d42a20', 13, 1, 2, 14);
+    px(g, '#d42a20', 2, 6, 5, 4); px(g, '#8a8e94', 6, 6, 1, 4); px(g, '#222226', 1, 6, 1, 4);
+    px(g, '#222226', 3, 10, 2, 4); px(g, '#f0c020', 4, 5, 1, 1);
+  }),
+};

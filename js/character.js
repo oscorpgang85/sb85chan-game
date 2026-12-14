@@ -4,8 +4,8 @@
 // więc z przodu postać wygląda dokładnie jak na obrazku.
 // Postać patrzy w +Z (lokalnie). Pozycja grupy = stopy.
 import * as THREE from 'three';
-import { imageTexture } from './textures.js?v=2612141300';
-import { buildHoodie } from './hoodie.js?v=2612141300';
+import { imageTexture } from './textures.js?v=2612141900';
+import { buildHoodie } from './hoodie.js?v=2612141900';
 
 const CYAN = 0x00ffff;    // dokładnie jak w Paincie
 const BLACK = 0x000000;
@@ -699,6 +699,11 @@ export function createCharacter(skinName = 'postac') {
     if (p.vaping && !p.phonePose) {
       aR = p.vaping === 'inhale' ? -1.45 : -1.0; oR = 0.12;
       if (p.vaping === 'exhale') headTilt = -0.25;
+    }
+    // megafon (main.js): prawa ręka (arms[0] = aL) trzyma go przed sobą; przy krzyku przy ustach, głowa i tułów pulsują w rytm słów
+    if (p.mega && !p.phonePose && !p.vaping && !p.eating) {
+      if (p.mega === 2) { aL = -1.5; oL = 0.1; headTilt = -0.12 + Math.sin(t * 19) * 0.07; lean = -0.06 + Math.abs(Math.sin(t * 9.5)) * 0.06; }
+      else { aL = -0.85; oL = 0.2; }
     }
     // przekąski (snacks.js): prawa ręka = arms[0] (aL). hold2 = oburącz przed sobą (otwieranie), bite = do ust,
     // drink = do ust z głową w tył, chew = żucie, chew2 = balon z gumy, ahh = po napoju, toss = wyrzut opakowania

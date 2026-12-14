@@ -3,11 +3,11 @@
 // Śnieżki (lepienie, rzut, rozbryzg) — snow.js; jazda na łyżwach — main.js (player.ice na lodzie).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { canvasTexture } from '../textures.js?v=2612141300';
-import { makeBuilder } from '../builder.js?v=2612141300';
-import { CZ, DOOR } from './cinema.js?v=2612141300';
-import { saPerson } from '../peds.js?v=2612141300';
-import { buildKlatka, KL, KL_HOLES, FRONT_HOLES, subBox } from './klatka.js?v=2612141300';
+import { canvasTexture } from '../textures.js?v=2612141900';
+import { makeBuilder } from '../builder.js?v=2612141900';
+import { CZ, DOOR } from './cinema.js?v=2612141900';
+import { saPerson } from '../peds.js?v=2612141900';
+import { buildKlatka, KL, KL_HOLES, FRONT_HOLES, subBox } from './klatka.js?v=2612141900';
 
 const S = 2.6, HC = 2.9;     // korytarz: bok kratki, wysokość sufitu
 const EZ = -1000;            // blokowisko: przesunięcie względem podwórka motelu (daleko — osobne niebo i mgła)

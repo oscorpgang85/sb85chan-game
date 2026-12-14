@@ -1,7 +1,7 @@
 // Inni gracze z lobby: model postaci (skin z wiadomości), płynne dociąganie pozycji i obrotu,
 // animacje te same co u własnej postaci (animate dostaje „udawanego gracza” z przesłanym stanem).
 import * as THREE from 'three';
-import { createCharacter } from './character.js?v=2612141300';
+import { createCharacter } from './character.js?v=2612141900';
 
 export function setNick(r, nick) {
   nick = globalThis.mbmCensor ? globalThis.mbmCensor(nick) : String(nick);   // filtr wyzwisk (server/chatfilter.js)
@@ -53,6 +53,7 @@ export class RemotePlayers {
     p.speed = d.sp; p.vy = d.vy; p.onGround = d.g; p.busy = d.b; p.ragdollT = d.rt;
     p.eating = d.ea || null; p.carry = !!d.ca;
     p.snow = typeof d.sw === 'string' ? d.sw : null; p.skate = !!d.sk; p.spin = !!d.pr; p.swingA = typeof d.hs === 'number' ? d.hs : undefined; p.swingV = typeof d.hv === 'number' ? d.hv : 0;   // śnieżki / łyżwy (snow.js)
+    r.mf = typeof d.sw === 'number' && d.sw >= 1; if (r.mf) r.mg = d.sw - 1;   // megafon w ręce i numer okrzyku (main.js: updateMega)
     r.snack = typeof d.sn === 'string' ? d.sn : 0;   // id przekąski w ręce (main.js dokłada model)
     p.vaping = d.vp === 'i' ? 'inhale' : d.vp === 'e' ? 'exhale' : null;   // poza ręki z e-papierosem
     r.vape = { vp: d.vp || 0, vi: String(d.vi || ''), vw: +d.vw || 0 };

@@ -1,31 +1,31 @@
 // Magic Beach Motel — samodzielna strona z gry „Dom” (prośba #143): sam motel z basenem, pokój 207 tylko oknem,
 // telewizor z filmem, multiplayer po nicku. Moduły skopiowane z game/js (bez zmian poza models.js i worlds/motel.js).
 import * as THREE from 'three';
-import { World } from './world.js?v=2612141300';
-import { createCharacter } from './character.js?v=2612141300';
-import { Player } from './player.js?v=2612141300';
-import { GameCamera } from './camera.js?v=2612141300';
-import { Input } from './input.js?v=2612141300';
-import { TouchControls } from './touch.js?v=2612141300';
-import { buildMotelWorld } from './worlds/motel.js?v=2612141300';
-import { Music } from './music.js?v=2612141300';
-import { Dust } from './dust.js?v=2612141300';
-import { Net } from './net.js?v=2612141300';
-import { RemotePlayers } from './remote.js?v=2612141300';
-import { Footsteps } from './footsteps.js?v=2612141300';
-import { SplashFX } from './splash.js?v=2612141300';
-import { bbUi } from './bbui.js?v=2612141300';
-import { Smoke } from './bong.js?v=2612141300';
-import { ITEMS } from './items.js?v=2612141300';
-import { setNick } from './remote.js?v=2612141300';
-import { AirHockey } from './airhockey.js?v=2612141300';
-import { Voice } from './voice.js?v=2612141300';
-import { VendingMachine } from './vending.js?v=2612141300';
-import { Inventory } from './inventory.js?v=2612141300';
-import { foldedHoodie, HOODIE_ICON } from './hoodie.js?v=2612141300';
-import { Snow, SNOWBALL_ICON } from './snow.js?v=2612141300';
-import { SnackEater, SNACKS, POPCORN, holdInHand } from './snacks.js?v=2612141300';
-import { CinemaScreen, parseYouTube } from './youtube.js?v=2612141300';
+import { World } from './world.js?v=2612141900';
+import { createCharacter } from './character.js?v=2612141900';
+import { Player } from './player.js?v=2612141900';
+import { GameCamera } from './camera.js?v=2612141900';
+import { Input } from './input.js?v=2612141900';
+import { TouchControls } from './touch.js?v=2612141900';
+import { buildMotelWorld } from './worlds/motel.js?v=2612141900';
+import { Music } from './music.js?v=2612141900';
+import { Dust } from './dust.js?v=2612141900';
+import { Net } from './net.js?v=2612141900';
+import { RemotePlayers } from './remote.js?v=2612141900';
+import { Footsteps } from './footsteps.js?v=2612141900';
+import { SplashFX } from './splash.js?v=2612141900';
+import { bbUi } from './bbui.js?v=2612141900';
+import { Smoke } from './bong.js?v=2612141900';
+import { ITEMS, makeMegafon } from './items.js?v=2612141900';
+import { setNick } from './remote.js?v=2612141900';
+import { AirHockey } from './airhockey.js?v=2612141900';
+import { Voice } from './voice.js?v=2612141900';
+import { VendingMachine } from './vending.js?v=2612141900';
+import { Inventory } from './inventory.js?v=2612141900';
+import { foldedHoodie, HOODIE_ICON } from './hoodie.js?v=2612141900';
+import { Snow, SNOWBALL_ICON } from './snow.js?v=2612141900';
+import { SnackEater, SNACKS, POPCORN, holdInHand } from './snacks.js?v=2612141900';
+import { CinemaScreen, parseYouTube } from './youtube.js?v=2612141900';
 
 // czcionka (Comic Sans / Comic Neue na telefonie) musi być gotowa, zanim gra narysuje napisy na canvasie (nicki, tablice, podpowiedzi)
 try { await Promise.race([Promise.all(['400 20px "Comic Sans MS"', '700 20px "Comic Sans MS"'].map((f) => document.fonts.load(f))), new Promise((r) => setTimeout(r, 2500))]); } catch { /* bez czekania */ }
@@ -145,6 +145,7 @@ function useItem() {
   if (c.id.startsWith('vape_')) { if (!eater.busy) useVape(); }   // (nie w trakcie jedzenia)
   else if (c.id === 'hoodie') wearHoodie(!model.hoodie);
   else if (c.id === 'snowball') throwSnow();
+  else if (c.id === 'megafon') megaShout();
   else if (c.id.startsWith('snack_') && !eater.busy && !held) {
     const def = SNACKS[c.id] || ITEMS[c.id]?.snack;
     if (def && eater.start(def)) inv.consume(inv.selected);
@@ -152,7 +153,7 @@ function useItem() {
 }
 // wybrany przedmiot z ekwipunku jest trzymany w prawej dłoni (e-papieros przy zaciąganiu przechodzi do ust — held w useVape;
 // przekąska przy jedzeniu przechodzi do animacji — eater)
-const curHold = () => { const c = inv.current; if (!c) return null; return c.id.startsWith('vape_') ? ITEMS[c.id] : c.id.startsWith('snack_') ? (SNACKS[c.id] || null) : null; };
+const curHold = () => { const c = inv.current; if (!c) return null; return c.id === 'megafon' ? ITEMS.megafon : c.id.startsWith('vape_') ? ITEMS[c.id] : c.id.startsWith('snack_') ? (SNACKS[c.id] || null) : null; };
 let inHand = null;
 function updateHand() {
   const want = !held && !eater.busy ? curHold() : null;
@@ -161,7 +162,8 @@ function updateHand() {
   inHand = null;
   if (!want) return;
   const mesh = want.make();
-  if (want.kind) holdInHand(mesh, want);   // przekąska: pionowo w pięści, puszka / torebka lekko do przodu
+  if (want === ITEMS.megafon) holdMegafon(mesh);
+  else if (want.kind) holdInHand(mesh, want);   // przekąska: pionowo w pięści, puszka / torebka lekko do przodu
   else {
     // oś dłoni patrzy w górę i do tyłu (we włosy) — obrót tak, żeby e-papieros wychodził z pięści w górę i lekko do przodu
     const dir = new THREE.Vector3(-0.16, 0.55, 0.83).normalize();
@@ -971,6 +973,70 @@ net.h.onSb = (d) => {
   snow.spawn(new THREE.Vector3(n[0], n[1], n[2]), new THREE.Vector3(n[3], n[4], n[5]), String(d.id));
 };
 const snowTargets = [];
+// ---------- megafon: leży na łóżku w pokoju z komputerem; E = do ekwipunku, Q = losowa fraza z nagrania (assets/sfx/mandarynki.mp3) ----------
+// frazy wycięte po ciszy w nagraniu (sekundy od–do); dźwięk przez filtr jak z tuby megafonu; inni gracze słyszą (pole mg w pakiecie stanu), im bliżej, tym głośniej
+const MEGA = [[0.4, 1.85], [2.1, 3.55], [5.5, 7.1], [7.1, 8.3], [8.5, 10.54]];   // (krótkie przerwy w środku słowa nie dzielą frazy — „supermenki” w całości)
+let megaSeq = 0, megaLast = -1, megaUntil = 0, megaLoad = null;
+function holdMegafon(mesh) {   // rączka w pięści, tuba do przodu
+  mesh.scale.setScalar(0.9);
+  mesh.rotation.set(0.15, Math.PI, 0);   // przód postaci to −z dłoni; tuba lekko w górę
+  mesh.position.set(0, -0.02, 0);
+}
+{
+  const meg = makeMegafon(), MP = new THREE.Vector3(12.62 - 600, 4.52 + 0.5 + 0.06, -31.4 - 1000);
+  meg.rotation.set(0, 0.9, Math.PI / 2); meg.position.copy(MP); scene.add(meg);   // leży na boku na materacu
+  const it = world.addInteract(MP.x, MP.y, MP.z, 1.1, ''); it.prompt = '[E] Weź megafon'; it.hintY = 0.6;
+  if (inv.slots.some(s => s?.id === 'megafon')) { meg.visible = false; it.prompt = ''; }
+  it.action = () => { if (!meg.visible) return; if (inv.add('megafon')) { meg.visible = false; it.prompt = ''; inv.select(inv.slots.findIndex(s => s?.id === 'megafon')); } };
+}
+// tuba zawsze w kierunku patrzenia postaci (lekko w górę), niezależnie od tego, jak obrócona jest dłoń w animacji
+const megaQ = new THREE.Quaternion(), megaHandQ = new THREE.Quaternion(), megaE = new THREE.Euler(0, 0, 0, 'YXZ');
+function aimMegafon(mesh, facing) {
+  mesh.parent.updateWorldMatrix(true, false);
+  megaQ.setFromEuler(megaE.set(-0.12, facing, 0));
+  mesh.quaternion.copy(mesh.parent.getWorldQuaternion(megaHandQ).invert().multiply(megaQ));
+}
+function megaPlay(i, gain) {
+  const ctx = footsteps.ctx;
+  if (!ctx) return;
+  if (!footsteps.buffers.mandarynki) { megaLoad ??= footsteps.load('mandarynki', 'assets/sfx/mandarynki.mp3'); return; }
+  const [a, b] = MEGA[i], src = ctx.createBufferSource(); src.buffer = footsteps.buffers.mandarynki;
+  const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 450;
+  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 4200;
+  const pk = ctx.createBiquadFilter(); pk.type = 'peaking'; pk.frequency.value = 2000; pk.Q.value = 1; pk.gain.value = 9;
+  const sh = ctx.createWaveShaper(), curve = new Float32Array(512);
+  for (let k = 0; k < 512; k++) { const x = k / 255.5 - 1; curve[k] = Math.tanh(3.5 * x) / Math.tanh(3.5); }
+  sh.curve = curve;
+  const g = ctx.createGain(); g.gain.value = gain * 0.07;   // (użytkownik: o wiele ciszej)
+  src.connect(hp).connect(lp).connect(pk).connect(sh).connect(g).connect(footsteps.master);
+  src.start(0, a, b - a);
+}
+function megaShout() {
+  if (performance.now() < megaUntil) return;   // jedna fraza naraz
+  let i; do i = Math.floor(Math.random() * MEGA.length); while (i === megaLast && MEGA.length > 1);
+  megaLast = i; megaSeq++;
+  megaUntil = performance.now() + (MEGA[i][1] - MEGA[i][0]) * 1000;
+  megaPlay(i, 1);
+  if (inHand?.def === ITEMS.megafon) inHand.mesh.userData.shout = MEGA[i][1] - MEGA[i][0];
+}
+const megaRemoteMesh = new Map();
+function updateMega(dt) {
+  if (footsteps.ctx && !footsteps.buffers.mandarynki) megaLoad ??= footsteps.load('mandarynki', 'assets/sfx/mandarynki.mp3');
+  const m = inHand?.def === ITEMS.megafon ? inHand.mesh : null;   // tuba drga przy krzyku
+  if (m) { const s = m.userData.shout || 0; m.userData.shout = Math.max(0, s - dt); m.userData.horn.scale.setScalar(s > 0 ? 1 + Math.abs(Math.sin(performance.now() * 0.05)) * 0.06 : 1); aimMegafon(m, player.facing); }
+  player.mega = m ? (m.userData.shout > 0 ? 2 : 1) : 0;
+  for (const [id, r] of remotes.map) {
+    const mg = r.mg | 0;
+    if (r.mgSeen === undefined) r.mgSeen = mg;
+    else if (mg !== r.mgSeen) { r.mgSeen = mg; const i = mg % 8, d = r.model.root.position.distanceTo(player.pos); if (mg && i < MEGA.length) { r.megaT = MEGA[i][1] - MEGA[i][0]; if (d < 40) megaPlay(i, Math.pow(1 - d / 40, 2)); } }
+    r.megaT = Math.max(0, (r.megaT || 0) - dt);
+    r.proxy.mega = r.mf ? (r.megaT > 0 ? 2 : 1) : 0;
+    let mesh = megaRemoteMesh.get(id);
+    if (r.mf && r.model.root.visible && !mesh) { mesh = makeMegafon(); holdMegafon(mesh); r.model.rightHand.add(mesh); megaRemoteMesh.set(id, mesh); }
+    else if (!r.mf && mesh) { mesh.removeFromParent(); megaRemoteMesh.delete(id); }
+    if (mesh) aimMegafon(mesh, r.facing);
+  }
+}
 // trafienie śnieżką jak w Minecrafcie: trafiona postać na chwilę czerwona, odrzut w kierunku lotu kulki, „oof”
 // (każdy liczy lot u siebie, więc odrzut dostaje tylko moja postać — innych przesuwa ich własna gra)
 const hurtMats = new WeakMap(), hurtTint = new THREE.Color(1, 0.3, 0.3);
@@ -1343,7 +1409,8 @@ function netTick(dt) {
     x: r2(player.pos.x), y: r2(player.pos.y), z: r2(player.pos.z), f: r2(player.facing),
     st: player.state, sp: r2(player.speed), vy: r2(player.vy), g: player.onGround, b: r2(player.busy), rt: r2(player.ragdollT || 0),
     hd: model.hoodie ? 1 : 0,   // bluza na sobie (inni ją widzą)
-    sw: player.snow || 0, sk: player.skate ? 1 : 0, pr: player.spin ? 1 : 0, hs: player.swingA !== undefined ? r2(player.swingA) : undefined, hv: player.swingV !== undefined ? r2(player.swingV) : undefined,   // śnieżka w rękach / łyżwy
+    // sw: śnieżka w ręce (tekst) albo megafon w ręce (liczba 1 + numer okrzyku seq·8 + fraza) — serwer przepuszcza tylko znane pola, a obu naraz nie da się trzymać
+    sw: inHand?.def === ITEMS.megafon ? 1 + (megaSeq ? megaSeq * 8 + megaLast : 0) : player.snow || 0, sk: player.skate ? 1 : 0, pr: player.spin ? 1 : 0, hs: player.swingA !== undefined ? r2(player.swingA) : undefined, hv: player.swingV !== undefined ? r2(player.swingV) : undefined,   // śnieżka w rękach / łyżwy
     pk: net.peer?.open ? net.peer.id : '',   // moje id do czatu głosowego (PeerJS) — bywa inne niż id na serwerze, gdy PeerJS wstał późno
     ea: player.eating || 0, ca: player.carry ? 1 : 0,   // poza jedzenia / niesienia przekąski (inni widzą ruch rąk)
     sn: eater.cur?.d.id || (inHand?.def.kind ? inHand.def.id : 0),   // która przekąska jest w ręce (inni ją widzą)
@@ -1462,6 +1529,7 @@ function frame() {
     const near = Math.pow(Math.max(0, Math.min(1, 1 - (d - 1.5) / 11)), 2);   // pełna głośność do 1,5 m, cisza od 12,5 m
     aptTv.update(winter.apt.inSalon(player.pos) && !o3on, (music.maxVolume > 0 ? music.userVolume * 0.8 : 0) * near, true, inKl && !o3on);   // (ładowany od startu gry: ładowanie odtwarzacza YouTube zacina grę — niech to będzie na ekranie startowym)
     updateShopRadio();
+    updateMega(dt);
   }
   if (o3on) winter.apt.tvScreen.material = O3.mat;
   renderer.render(scene, camera);
