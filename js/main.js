@@ -1,31 +1,31 @@
 // Magic Beach Motel — samodzielna strona z gry „Dom” (prośba #143): sam motel z basenem, pokój 207 tylko oknem,
 // telewizor z filmem, multiplayer po nicku. Moduły skopiowane z game/js (bez zmian poza models.js i worlds/motel.js).
 import * as THREE from 'three';
-import { World } from './world.js?v=2612141900';
-import { createCharacter } from './character.js?v=2612141900';
-import { Player } from './player.js?v=2612141900';
-import { GameCamera } from './camera.js?v=2612141900';
-import { Input } from './input.js?v=2612141900';
-import { TouchControls } from './touch.js?v=2612141900';
-import { buildMotelWorld } from './worlds/motel.js?v=2612141900';
-import { Music } from './music.js?v=2612141900';
-import { Dust } from './dust.js?v=2612141900';
-import { Net } from './net.js?v=2612141900';
-import { RemotePlayers } from './remote.js?v=2612141900';
-import { Footsteps } from './footsteps.js?v=2612141900';
-import { SplashFX } from './splash.js?v=2612141900';
-import { bbUi } from './bbui.js?v=2612141900';
-import { Smoke } from './bong.js?v=2612141900';
-import { ITEMS, makeMegafon } from './items.js?v=2612141900';
-import { setNick } from './remote.js?v=2612141900';
-import { AirHockey } from './airhockey.js?v=2612141900';
-import { Voice } from './voice.js?v=2612141900';
-import { VendingMachine } from './vending.js?v=2612141900';
-import { Inventory } from './inventory.js?v=2612141900';
-import { foldedHoodie, HOODIE_ICON } from './hoodie.js?v=2612141900';
-import { Snow, SNOWBALL_ICON } from './snow.js?v=2612141900';
-import { SnackEater, SNACKS, POPCORN, holdInHand } from './snacks.js?v=2612141900';
-import { CinemaScreen, parseYouTube } from './youtube.js?v=2612141900';
+import { World } from './world.js?v=2612142000';
+import { createCharacter } from './character.js?v=2612142000';
+import { Player } from './player.js?v=2612142000';
+import { GameCamera } from './camera.js?v=2612142000';
+import { Input } from './input.js?v=2612142000';
+import { TouchControls } from './touch.js?v=2612142000';
+import { buildMotelWorld } from './worlds/motel.js?v=2612142000';
+import { Music } from './music.js?v=2612142000';
+import { Dust } from './dust.js?v=2612142000';
+import { Net } from './net.js?v=2612142000';
+import { RemotePlayers } from './remote.js?v=2612142000';
+import { Footsteps } from './footsteps.js?v=2612142000';
+import { SplashFX } from './splash.js?v=2612142000';
+import { bbUi } from './bbui.js?v=2612142000';
+import { Smoke } from './bong.js?v=2612142000';
+import { ITEMS, makeMegafon } from './items.js?v=2612142000';
+import { setNick } from './remote.js?v=2612142000';
+import { AirHockey } from './airhockey.js?v=2612142000';
+import { Voice } from './voice.js?v=2612142000';
+import { VendingMachine } from './vending.js?v=2612142000';
+import { Inventory } from './inventory.js?v=2612142000';
+import { foldedHoodie, HOODIE_ICON } from './hoodie.js?v=2612142000';
+import { Snow, SNOWBALL_ICON } from './snow.js?v=2612142000';
+import { SnackEater, SNACKS, POPCORN, holdInHand } from './snacks.js?v=2612142000';
+import { CinemaScreen, parseYouTube } from './youtube.js?v=2612142000';
 
 // czcionka (Comic Sans / Comic Neue na telefonie) musi być gotowa, zanim gra narysuje napisy na canvasie (nicki, tablice, podpowiedzi)
 try { await Promise.race([Promise.all(['400 20px "Comic Sans MS"', '700 20px "Comic Sans MS"'].map((f) => document.fonts.load(f))), new Promise((r) => setTimeout(r, 2500))]); } catch { /* bez czekania */ }
@@ -919,9 +919,9 @@ function makeO3Panel() {
   o3db('readonly', (st) => st.get('model')).then((f) => { q('[data-name]').textContent = f ? f.map((x) => x.name).join(', ') : 'sąsiad (domyślny)'; }).catch(() => { q('[data-name]').textContent = 'sąsiad (domyślny)'; });
   return { el, sync, bones: bonesSliders };
 }
-// ~ (tylda): panel jumpscare'u i postaci w rogu
+// ~ (tylda): panel jumpscare'u i postaci w rogu — tylko dla admina (/admin hasło w czacie)
 addEventListener('keydown', (e) => {
-  if (e.code !== 'Backquote' || e.repeat || (document.activeElement?.tagName === 'INPUT' && document.activeElement.type === 'text')) return;
+  if (e.code !== 'Backquote' || e.repeat || !isAdmin || (document.activeElement?.tagName === 'INPUT' && document.activeElement.type === 'text')) return;
   e.preventDefault();
   o3Panel ||= makeO3Panel();
   const open = o3Panel.el.style.display === 'none';
@@ -1349,7 +1349,7 @@ net.h.onAdmin = (d) => {
   if (d.unbanned) { sysMsg('Wszystkie bany zdjęte.'); return; }
   if (d.muted) { sysMsg(d.on ? `Wyciszono: ${d.muted}` : `Odciszono: ${d.muted}`); return; }
   if (!d.ok && d.ip) { sysMsg('Admin działa tylko z komputera właściciela.'); return; }
-  if (!d.ok) { isAdmin = false; adminKey = ''; try { localStorage.removeItem('mbm-admin'); } catch { /* */ } sysMsg('Złe hasło admina.'); return; }
+  if (!d.ok) { isAdmin = false; if (o3Panel) o3Panel.el.style.display = 'none'; adminKey = ''; try { localStorage.removeItem('mbm-admin'); } catch { /* */ } sysMsg('Złe hasło admina.'); return; }
   try { localStorage.setItem('mbm-admin', adminKey); } catch { /* */ }
   if (!isAdmin) sysMsg('Jesteś adminem. Ban i mute w tabelce graczy (Tab).');
   isAdmin = true; drawPlayers();

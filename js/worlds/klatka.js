@@ -8,9 +8,9 @@
 // Wszystko we współrzędnych bloku (jak reszta winter.js; ox/oz dodaje się przy wstawianiu).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { canvasTexture } from '../textures.js?v=2612141900';
-import { worldUV } from '../builder.js?v=2612141900';
-import { buildMieszkanie, FY as AFY, CY as ACY, DH as ADH, ADZ as AADZ, APT_RECTS, BALC_DOOR, FRONT_HOLES } from './mieszkanie.js?v=2612141900';
+import { canvasTexture } from '../textures.js?v=2612142000';
+import { worldUV } from '../builder.js?v=2612142000';
+import { buildMieszkanie, FY as AFY, CY as ACY, DH as ADH, ADZ as AADZ, APT_RECTS, BALC_DOOR, FRONT_HOLES } from './mieszkanie.js?v=2612142000';
 export { FRONT_HOLES };
 
 export const KL = { x0: 16.2, x1: 19.8, z0: -34, z1: -28, top: 12.6, dx0: 17.3, dx1: 18.7, dh: 2.45 };   // klatka (dziura w bryle bloku)
